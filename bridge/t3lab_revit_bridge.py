@@ -45,6 +45,7 @@ import difflib
 import glob
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -54,7 +55,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-BRIDGE_VERSION = "1.1.0"
+BRIDGE_VERSION = "1.1.1"
 SERVER_NAME = "t3lab-revit-mcp"
 
 PORT_MIN, PORT_MAX = 48910, 48918      # = T3LabRevit.Core Entry.PortMin/PortMax
@@ -590,6 +591,7 @@ Commands
   help <tool>                   a tool's parameters: type, required, choices, description
   call <tool> [--param=value ...] [--json='{...}'] [--json-file=file]
                                 run a tool; values typed from its schema: numbers, true/false, lists as a,b,c, objects as JSON
+                                text the shell turns into ? (Vietnamese in PowerShell 5.1, cmd): --json-file, UTF-8
   cursors [status|on|pause]     the Agent Cursors bar (only the user turns it off or resumes, on the bar or the ribbon)
   reload                        load the add-in core again after an update
   connect [--check] [--remove] [--clients=a,b]
@@ -690,10 +692,11 @@ def cli_arguments(tool, flags):
     """Tool arguments from --json / --json-file, then the flags (flags win); refuses unknown names and missing required ones."""
     schema = tool.get("inputSchema") or {}
     props = schema.get("properties") or {}
-    args = {}
+    args, from_file = {}, {}
     if flags.get("json-file"):
         with open(flags["json-file"], "r", encoding="utf-8") as f:
-            args.update(json.load(f))
+            from_file = json.load(f)
+        args.update(from_file)
     if isinstance(flags.get("json"), str):
         try:
             args.update(json.loads(flags["json"]))
@@ -708,6 +711,11 @@ def cli_arguments(tool, flags):
             raise CliError("{} has no parameter --{}.{} See: bridge.py help {}".format(
                 tool["name"], key, " Did you mean --" + " / --".join(close) + "?" if close else "", tool["name"]))
         args[name] = cli_value(key, raw, props[name])
+    lost = [k + where for k, v in args.items() if v is not from_file.get(k) for where in cli_lost_text(v)]
+    if lost:
+        raise CliError("--{} arrived with ? in place of letters: this shell dropped the characters outside its code page "
+                       "(Windows PowerShell 5.1, cmd). Send the text in a UTF-8 file with --json-file=args.json, or as \\u "
+                       "escapes in --json (\\u1ec3 for \u1ec3).".format(", --".join(lost)))
     missing = [r for r in schema.get("required") or [] if args.get(r) in (None, "")]
     if missing:
         raise CliError("{} needs --{}. See: bridge.py help {}".format(tool["name"], " --".join(missing), tool["name"]))
@@ -716,6 +724,21 @@ def cli_arguments(tool, flags):
     if flags.get("port") not in (None, True, False):
         args[PIN_ARG] = flags["port"]
     return args
+
+
+LOST_TEXT = re.compile(r"[^\W\d_]\?+[^\W\d_]")
+
+
+def cli_lost_text(value, where=""):
+    """Where a command-line value has ? between letters and nothing outside ASCII: "Tri?n khai ph??ng ?n" is what a
+    shell sends for "Triển khai phương án" when its code page has no such letters. Values from --json-file are not checked."""
+    if isinstance(value, str):
+        return [where] if LOST_TEXT.search(value) and all(ord(ch) < 128 for ch in value) else []
+    if isinstance(value, dict):
+        return [w for k, v in value.items() for w in cli_lost_text(v, "{}.{}".format(where, k))]
+    if isinstance(value, list):
+        return [w for i, v in enumerate(value) for w in cli_lost_text(v, "{}[{}]".format(where, i))]
+    return []
 
 
 def cli_rows(data):

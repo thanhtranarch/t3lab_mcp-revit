@@ -144,6 +144,15 @@ namespace T3LabRevit.Core
             return when.ToString("HH:mm", CultureInfo.InvariantCulture);
         }
 
+        /// <summary>The bar's first line: "2 agents", with the state of them all (Paused, Working, Waiting, Thinking, Idle).</summary>
+        public static string AgentsSummary(int n) => n == 1 ? "1 agent" : $"{n} agents";
+
+        public static string Overall(bool paused, bool working, bool waiting, bool thinking) =>
+            paused ? "Paused" : working ? "Working" : waiting ? "Waiting" : thinking ? "Thinking" : "Idle";
+
+        /// <summary>The time column of RECENT: "now", "18 s", "3 min", "14:05".</summary>
+        public static string AgoShort(DateTime when) => Ago(when).Replace(" ago", "");
+
         /// <summary>Three pulsing dots for "thinking" (one step every half second).</summary>
         public static string Dots() => new string('·', 1 + (int)(DateTime.Now.Ticks / TimeSpan.TicksPerMillisecond / 500 % 3));
     }
