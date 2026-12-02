@@ -55,7 +55,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-BRIDGE_VERSION = "1.1.0"
+BRIDGE_VERSION = "1.1.1"
 SERVER_NAME = "t3lab-revit-mcp"
 
 PORT_MIN, PORT_MAX = 48910, 48918      # = T3LabRevit.Core Entry.PortMin/PortMax
