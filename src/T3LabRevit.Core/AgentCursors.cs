@@ -553,6 +553,12 @@ namespace T3LabRevit.Core
                 return string.Equals(args.Str("operation"), "copy", StringComparison.OrdinalIgnoreCase) || args.Bool("copy", false) ? ActionKind.Create : ActionKind.Modify;
             if ((def.Name == "delete_elements" || def.Name == "rename_elements" || def.Name == "edit_text_notes") && args.Bool("dry_run", false)) return ActionKind.Read;
             if (def.Name == "purge_unused" && args.Bool("dry_run", true)) return ActionKind.Read;
+            if (def.Name == "manage_types" || def.Name == "manage_sheets")
+            {
+                string act = (args.Str("action") ?? "").ToLowerInvariant();
+                if (act == "delete") return args.Bool("dry_run", false) ? ActionKind.Read : ActionKind.Delete;
+                if (act == "duplicate") return ActionKind.Create;
+            }
             if (Kinds.TryGetValue(def.Name, out ActionKind k)) return k;
             switch (def.Kind)
             {
