@@ -105,6 +105,7 @@ namespace T3LabRevit.Core
             ManageTools.Register();
             TemplateTools.Register();
             EditTools.Register();
+            ElementTools.Register();
             CodeTools.Register();
         }
 

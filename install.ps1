@@ -379,6 +379,8 @@ Step "Bridge"
 New-Item -ItemType Directory -Force $Data | Out-Null
 Copy-Item (Join-Path $pkg "bridge\bridge.py") (Join-Path $Data "bridge.py") -Force
 Copy-Item (Join-Path $pkg "bridge\tools_snapshot.json") (Join-Path $Data "tools_snapshot.json") -Force
+$bar = Join-Path $pkg "bridge\t3lab_agent_bar.py"   # T3Lab Agent Bar: bridge.py bar
+if (Test-Path $bar) { Copy-Item $bar (Join-Path $Data "t3lab_agent_bar.py") -Force }
 Copy-Item (Join-Path $pkg "scripts\register_mcp.py") (Join-Path $Data "register_mcp.py") -Force
 foreach ($doc in "install.ps1", "Install.cmd", "README.md", "INSTALL_FOR_AI.md") {
     $p = Join-Path $pkg $doc

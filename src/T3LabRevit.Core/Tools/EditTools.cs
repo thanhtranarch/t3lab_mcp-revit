@@ -59,8 +59,10 @@ namespace T3LabRevit.Core
                 TagAll);
 
             Registry.Add("edit_text_notes", "Find and replace in text notes", ToolKind.Write,
-                "Find / replace text in text notes of a view (default all views): find, replace, regex, case_sensitive. dry_run=true lists the matches.",
-                ObjR("find", P("find", Str("Text to find")), P("replace", Str("Replacement (default empty)")), P("regex", Bool("Regular expression")),
+                "Find / replace text in text notes of a view (default all views): find, replace, regex, case_sensitive. dry_run=true lists the matches. " +
+                "Or overwrite whole notes: items [{element_id, text}] (find is then not needed).",
+                Obj(P("items", "{'type':'array','items':{'type':'object','properties':{'element_id':{'type':'integer'},'text':{'type':'string'}}},'description':'Overwrite: the new full text per text note'}"),
+                    P("find", Str("Text to find")), P("replace", Str("Replacement (default empty)")), P("regex", Bool("Regular expression")),
                     P("case_sensitive", Bool("Match case")), P("view", Str("Only this view")), P("dry_run", Bool("Preview only"))),
                 EditTextNotes, destructive: true);
 
@@ -379,6 +381,21 @@ namespace T3LabRevit.Core
         static object EditTextNotes(ToolContext c, Args a)
         {
             Document doc = c.Doc;
+            if (a.Has("items"))
+            {
+                bool preview = a.Bool("dry_run", false);
+                var done = new List<object>();
+                foreach (Args it in a.Objs("items"))
+                {
+                    long idv = Args.ToLong(it.Raw("element_id"), "element_id");
+                    if (!(doc.GetElement(Id.Make(idv)) is TextNote note)) throw new ToolError($"{idv} is not a text note.");
+                    string nw = it.Str("text") ?? "";
+                    done.Add(new Dictionary<string, object> { ["id"] = idv, ["old"] = (note.Text ?? "").Trim(), ["new"] = nw });
+                    if (!preview) note.Text = nw;
+                }
+                return new Dictionary<string, object> { ["dry_run"] = preview, ["changed"] = preview ? 0 : done.Count, ["rows"] = done };
+            }
+            if (!a.Has("find")) throw new ToolError("Give find (find / replace) or items (overwrite whole notes).");
             FilteredElementCollector col = a.Has("view") ? new FilteredElementCollector(doc, Rv.View(doc, a.Str("view"), null).Id) : new FilteredElementCollector(doc);
             string find = a.ReqStr("find"), repl = a.Str("replace") ?? "";
             var opts = a.Bool("case_sensitive", false) ? RegexOptions.None : RegexOptions.IgnoreCase;

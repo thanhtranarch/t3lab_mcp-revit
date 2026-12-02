@@ -252,7 +252,7 @@ namespace T3LabRevit.Core
                     uidoc = null;
                 }
             }
-            AgentCursors.SetDocument(step, doc?.Title, uidoc != null);
+            AgentCursors.SetDocument(step, doc?.Title, uidoc != null, uidoc == null && doc != null && Documents.IsBackground(doc));
             AgentCursors.StartCapture(step, def, doc);   // after the pin: "before" boxes come from the model the call works in
             if (def.NeedsDocument && doc == null)
                 throw new ToolError("No model is open in Revit. Ask the user to open one, or use manage_document action=open.");

@@ -2624,10 +2624,25 @@
   {
    "name": "edit_text_notes",
    "title": "Find and replace in text notes",
-   "description": "Find / replace text in text notes of a view (default all views): find, replace, regex, case_sensitive. dry_run=true lists the matches.",
+   "description": "Find / replace text in text notes of a view (default all views): find, replace, regex, case_sensitive. dry_run=true lists the matches. Or overwrite whole notes: items [{element_id, text}] (find is then not needed).",
    "inputSchema": {
     "type": "object",
     "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "element_id": {
+         "type": "integer"
+        },
+        "text": {
+         "type": "string"
+        }
+       }
+      },
+      "description": "Overwrite: the new full text per text note"
+     },
      "find": {
       "type": "string",
       "description": "Text to find"
@@ -2656,10 +2671,7 @@
       "type": "string",
       "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
      }
-    },
-    "required": [
-     "find"
-    ]
+    }
    },
    "annotations": {
     "title": "Find and replace in text notes",
@@ -2856,6 +2868,216 @@
     "title": "Schedule to CSV and back",
     "readOnlyHint": false,
     "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "edit_elements",
+   "title": "Change type, pin, place exactly",
+   "description": "Edit elements in place, one Undo step. action=change_type (type: another type of the same category, e.g. a wall type or Family: Type), pin / unpin, set_location (point [x,y,z] mm for a point-based element: column, furniture, door; or start + end [x,y,z] mm for a line-based one: wall, beam, line), offset (vector [dx,dy,dz] mm on the location only, no copy). Elements that fail are listed with the reason; the others are still changed.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "element_ids": {
+      "type": "array",
+      "items": {
+       "type": "integer"
+      },
+      "description": "Element ids (from query_elements, get_selection or a create tool)"
+     },
+     "action": {
+      "type": "string",
+      "enum": [
+       "change_type",
+       "pin",
+       "unpin",
+       "set_location",
+       "offset"
+      ],
+      "description": "What to do"
+     },
+     "type": {
+      "type": "string",
+      "description": "change_type: type label (Family: Type), name or id"
+     },
+     "point": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 3,
+      "description": "set_location: new point [x, y, z] mm"
+     },
+     "start": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 3,
+      "description": "set_location: new line start [x, y, z] mm"
+     },
+     "end": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 3,
+      "description": "set_location: new line end [x, y, z] mm"
+     },
+     "vector": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 3,
+      "description": "offset: [dx, dy, dz] mm"
+     },
+     "revit_document": {
+      "type": "string",
+      "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
+     }
+    },
+    "required": [
+     "element_ids",
+     "action"
+    ]
+   },
+   "annotations": {
+    "title": "Change type, pin, place exactly",
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "manage_types",
+   "title": "Duplicate, rename or delete types",
+   "description": "Element types (wall / floor types, family symbols, title blocks...; list_types shows them). action=duplicate (type, new_name: a copy to edit with set_parameter target=type), rename (type, new_name), delete (types: list; instances of a deleted type are deleted with it, so dry_run=true first reports how many).",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "duplicate",
+       "rename",
+       "delete"
+      ],
+      "description": "What to do"
+     },
+     "type": {
+      "type": "string",
+      "description": "duplicate / rename: type label (Family: Type), name or id"
+     },
+     "types": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "delete: type labels, names or ids"
+     },
+     "new_name": {
+      "type": "string",
+      "description": "duplicate / rename: the new type name"
+     },
+     "dry_run": {
+      "type": "boolean",
+      "description": "delete: report only"
+     },
+     "revit_document": {
+      "type": "string",
+      "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
+     }
+    },
+    "required": [
+     "action"
+    ]
+   },
+   "annotations": {
+    "title": "Duplicate, rename or delete types",
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "manage_sheets",
+   "title": "Rename, renumber, duplicate or delete sheets",
+   "description": "Sheets after creation (create_sheets makes them). Sheets by number or id. action=rename (sheet, name), renumber (sheet, number; or renumber many with sheets + prefix / start), title_block (sheets, title_block: swap the title block type), duplicate (sheet, number?, name?, with_views=true copies the placed views as dependent-free duplicates on Revit 2023+), delete (sheets; dry_run=true reports the views that would come off).",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "rename",
+       "renumber",
+       "title_block",
+       "duplicate",
+       "delete"
+      ],
+      "description": "What to do"
+     },
+     "sheet": {
+      "type": "string",
+      "description": "One sheet: number or id"
+     },
+     "sheets": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Several sheets: numbers or ids"
+     },
+     "name": {
+      "type": "string",
+      "description": "rename / duplicate: sheet name"
+     },
+     "number": {
+      "type": "string",
+      "description": "renumber / duplicate: sheet number"
+     },
+     "prefix": {
+      "type": "string",
+      "description": "renumber many: number prefix, e.g. A-"
+     },
+     "start": {
+      "type": "integer",
+      "description": "renumber many: first number (default 1)"
+     },
+     "digits": {
+      "type": "integer",
+      "description": "renumber many: zero padding (default 3)"
+     },
+     "title_block": {
+      "type": "string",
+      "description": "title_block: title block type (Family: Type)"
+     },
+     "with_views": {
+      "type": "boolean",
+      "description": "duplicate: also duplicate the placed views (Revit 2023+)"
+     },
+     "dry_run": {
+      "type": "boolean",
+      "description": "delete: report only"
+     },
+     "revit_document": {
+      "type": "string",
+      "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
+     }
+    },
+    "required": [
+     "action"
+    ]
+   },
+   "annotations": {
+    "title": "Rename, renumber, duplicate or delete sheets",
+    "readOnlyHint": false,
+    "destructiveHint": true,
     "openWorldHint": false
    }
   },

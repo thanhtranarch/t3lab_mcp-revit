@@ -114,7 +114,17 @@ namespace T3LabRevit.Core
         public const string ReplayTip = "Show the AI's last changes again, one by one, with its cursor";
         public const string ClearTip = "Forget the list, the goals and the changed items";
         public const string CloseTip = "Hide the bar (Agent Cursors stays on; the ribbon button shows it again)";
-        public const int FeedRows = 6, AgentRows = 3;
+        /// <summary>The bar keeps FeedSize steps and FilesMax files; FeedShown / FilesShown rows show, the rest scroll
+        /// (t3lab-revit-api 2026-12-02: every file listed, earlier steps a scroll away). Same numbers in t3style.rb (SketchUp).</summary>
+        public const int FeedSize = 30, FeedShown = 6, FilesMax = 30, FilesShown = 5, AgentRows = 3;
+        public const string FilesTitle = "FILES", NoFiles = "No file yet.", NoSteps = "Nothing yet.", BackgroundTag = "background";
+        public const string BackgroundTip = "Open in the background: no window, the user does not see it";
+
+        public static string MoreSteps(int n) => $"{n} steps · scroll for more";
+        public static string MoreFiles(int n) => $"{n} files · scroll for more";
+
+        /// <summary>A FILES row's right side: "3 calls · 12 s".</summary>
+        public static string FileMeta(int calls, DateTime when) => $"{calls} calls · {AgoShort(when)}";
 
         public static string EmptyHint(string host) =>
             $"When Claude, ChatGPT, Cursor or another AI app works in {host} through T3Lab MCP, each step shows here.";

@@ -24,6 +24,7 @@ namespace T3LabRevit.Core
         public double Seconds;
         public StepState State = StepState.Running;
         public string Document = "";                                   // title of the model it ran in
+        public bool Background;                                        // that model has no window (opened in the background)
         public readonly List<long> Named = new List<long>();           // ids from the arguments and the result
         public readonly List<long> Created = new List<long>(), Modified = new List<long>();
         public readonly List<BoundingBoxXYZ> DeletedBoxes = new List<BoundingBoxXYZ>(); // taken before the call ran
@@ -61,7 +62,7 @@ namespace T3LabRevit.Core
     internal static class AgentCursors
     {
         public const string NarrateTool = "t3lab_narrate", ControlTool = "agent_cursors";
-        const int FeedSize = 20, PlanMax = 8, TaskMax = 60, GoalMax = 90, MaxCapture = 200, MaxTouched = 5000, MaxBoxes = 12, MaxPath = 8;
+        const int FeedSize = T3Style.FeedSize, PlanMax = 8, TaskMax = 60, GoalMax = 90, MaxCapture = 200, MaxTouched = 5000, MaxBoxes = 12, MaxPath = 8;
         /// <summary>After a call, the agent is "thinking" (waiting for its model) this long, then idle.</summary>
         internal const double ThinkS = 20, BlockedAfterS = 2;
 
@@ -69,6 +70,7 @@ namespace T3LabRevit.Core
         static readonly Dictionary<string, AgentInfo> Agents = new Dictionary<string, AgentInfo>(StringComparer.OrdinalIgnoreCase);
         static readonly List<AgentStep> Feed = new List<AgentStep>();
         static readonly Dictionary<string, HashSet<long>> Touched = new Dictionary<string, HashSet<long>>(StringComparer.OrdinalIgnoreCase);
+        static readonly Dictionary<string, FileEntry> Files = new Dictionary<string, FileEntry>(StringComparer.OrdinalIgnoreCase);
         static AgentStep _capturing;     // main thread only
 
         public static volatile bool Enabled, Paused, ShowOnModel, Follow;
@@ -291,10 +293,11 @@ namespace T3LabRevit.Core
         }
 
         /// <summary>The model a call works in (main thread, once resolved); another than the active one shows on its caption.</summary>
-        public static void SetDocument(AgentStep step, string title, bool active)
+        public static void SetDocument(AgentStep step, string title, bool active, bool background = false)
         {
             if (step == null || string.IsNullOrEmpty(title)) return;
             step.Document = title;
+            step.Background = background;
             if (!active)
             {
                 step.Caption += " · in " + title;
@@ -383,6 +386,7 @@ namespace T3LabRevit.Core
                 }
                 Feed.Insert(0, step);
                 if (Feed.Count > FeedSize) Feed.RemoveAt(Feed.Count - 1);
+                NoteFile(step);
                 if (step.State == StepState.Ok && !string.IsNullOrEmpty(step.Document) && IsChange(step))
                 {
                     if (!Touched.TryGetValue(step.Document, out HashSet<long> set))
@@ -398,6 +402,29 @@ namespace T3LabRevit.Core
         }
 
         static bool IsChange(AgentStep s) => s.Action != ActionKind.Read && s.Action != ActionKind.View;
+
+        /// <summary>A model on the FILES list of the bar (under Gate).</summary>
+        internal sealed class FileEntry
+        {
+            public string Name;
+            public bool Background;
+            public int Calls, Changes;
+            public DateTime Last;
+            public readonly List<string> AgentKeys = new List<string>();
+        }
+
+        /// <summary>FILES: every model the agents worked in, newest first, at most FilesMax (under Gate).</summary>
+        static void NoteFile(AgentStep step)
+        {
+            if (string.IsNullOrEmpty(step.Document)) return;
+            if (!Files.TryGetValue(step.Document, out FileEntry f)) Files[step.Document] = f = new FileEntry { Name = step.Document };
+            f.Background = step.Background;
+            f.Calls++;
+            if (step.State == StepState.Ok) f.Changes += step.Changed;
+            f.Last = DateTime.Now;
+            if (!f.AgentKeys.Contains(step.Agent)) f.AgentKeys.Add(step.Agent);
+            while (Files.Count > T3Style.FilesMax) Files.Remove(Files.OrderBy(x => x.Value.Last).First().Key);
+        }
 
         public static void Narrate(string client, string goal, List<string> tasks, int step, bool done)
         {
@@ -526,6 +553,12 @@ namespace T3LabRevit.Core
                 return string.Equals(args.Str("operation"), "copy", StringComparison.OrdinalIgnoreCase) || args.Bool("copy", false) ? ActionKind.Create : ActionKind.Modify;
             if ((def.Name == "delete_elements" || def.Name == "rename_elements" || def.Name == "edit_text_notes") && args.Bool("dry_run", false)) return ActionKind.Read;
             if (def.Name == "purge_unused" && args.Bool("dry_run", true)) return ActionKind.Read;
+            if (def.Name == "manage_types" || def.Name == "manage_sheets")
+            {
+                string act = (args.Str("action") ?? "").ToLowerInvariant();
+                if (act == "delete") return args.Bool("dry_run", false) ? ActionKind.Read : ActionKind.Delete;
+                if (act == "duplicate") return ActionKind.Create;
+            }
             if (Kinds.TryGetValue(def.Name, out ActionKind k)) return k;
             switch (def.Kind)
             {
@@ -617,10 +650,21 @@ namespace T3LabRevit.Core
             public int Changed;
         }
 
+        internal sealed class FileView
+        {
+            public string Name;
+            public bool Background, Active;
+            public int Calls, Changes;
+            public DateTime When;
+            public List<System.Windows.Media.Color> Agents = new List<System.Windows.Media.Color>();
+            public List<string> AgentNames = new List<string>();
+        }
+
         internal sealed class View
         {
             public List<AgentView> Agents = new List<AgentView>();
             public List<StepView> Feed = new List<StepView>();
+            public List<FileView> Files = new List<FileView>();
             public bool Paused, ShowOnModel, Follow, Dark;
             public int Touched;
         }
@@ -658,6 +702,21 @@ namespace T3LabRevit.Core
                         Caption = s.Caption, Error = s.Error, Action = s.Action, State = s.State, Seconds = s.Seconds,
                         When = s.Started.AddSeconds(s.Seconds), Changed = s.Changed,
                     });
+                }
+                foreach (FileEntry f in Files.Values.OrderByDescending(x => x.Last))
+                {
+                    var fv = new FileView
+                    {
+                        Name = f.Name, Background = f.Background, Calls = f.Calls, Changes = f.Changes, When = f.Last,
+                        Active = string.Equals(f.Name, active, StringComparison.OrdinalIgnoreCase),
+                    };
+                    foreach (string key in f.AgentKeys)
+                    {
+                        AgentInfo a = Agents.TryGetValue(key, out AgentInfo live) ? live : Retired.TryGetValue(key, out AgentInfo old) ? old : null;
+                        fv.AgentNames.Add(a?.Name ?? Label(key));
+                        fv.Agents.Add(a?.Color ?? C(T3Style.Action("Read")));
+                    }
+                    v.Files.Add(fv);
                 }
                 return v;
             }
@@ -980,6 +1039,7 @@ namespace T3LabRevit.Core
             lock (Gate)
             {
                 Feed.Clear();
+                Files.Clear();
                 Touched.Clear();
                 Retired.Clear();
                 foreach (AgentInfo a in AllAgents()) { a.Goal = null; a.Tasks.Clear(); a.Step = 0; a.Calls = 0; a.Changes = 0; }
