@@ -158,6 +158,18 @@ def main():
         check("cli call: misspelled -> did you mean", code == 2 and "Did you mean --element_ids" in out, (code, out))
         code, out = cli("call", "set_values", "--element_ids=1", "--mode=z")
         check("cli call: not a choice -> exit 2", code == 2 and "not one of" in out, (code, out))
+        code, out = cli("call", "set_values", "--element_ids=1", "--value=Tri?n khai ph??ng ?n")
+        check("cli call: ? in place of letters (shell code page) -> exit 2, nothing ran", code == 2 and "--value" in out
+              and "json-file" in out and "bad_arguments" in out, (code, out))
+        code, out = cli("call", "set_values", "--element_ids=1", "--value=Triển khai phương án?", "--out=compact")
+        reply = json.loads(out.strip().splitlines()[-1]) if out.strip() else {}
+        check("cli call: real Vietnamese text and a plain ? go through", code == 0
+              and (reply.get("echo") or {}).get("value") == "Triển khai phương án?", (code, out))
+        lost = os.path.join(tempfile.mkdtemp(prefix="t3lab_args_"), "args.json")
+        with open(lost, "w", encoding="utf-8") as f:
+            json.dump({"element_ids": [1], "value": "a?b"}, f)
+        code, out = cli("call", "set_values", "--json-file=" + lost)
+        check("cli call: --json-file is not checked for ?", code == 0, (code, out))
         code, out = cli("call", "list_rows", "--out=tsv", "--pick=id,name")
         check("cli tsv: header once, one row per item, picked columns", code == 0 and out.strip().splitlines() == ["id\tname", "1\tL1", "2\tL2"], out)
         code, out = cli("call", "busy")
