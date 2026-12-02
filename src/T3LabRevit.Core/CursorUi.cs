@@ -242,9 +242,12 @@ namespace T3LabRevit.Core
             const string Host = "Revit", Place = "model";
             readonly Window _win;
             readonly Border _frame;
-            readonly StackPanel _agents = new StackPanel(), _feed = new StackPanel();
-            readonly TextBlock _title, _recent, _toast, _paused;
-            readonly Border _line1, _line2;
+            const double FeedRowH = 36, FileRowH = 24;   // px: FeedShown / FilesShown rows show, the rest scroll
+            readonly StackPanel _agents = new StackPanel(), _feed = new StackPanel(), _files = new StackPanel();
+            readonly ScrollViewer _feedScroll, _filesScroll;
+            readonly TextBlock _title, _recent, _feedMore, _filesTitle, _filesMore, _toast, _paused;
+            readonly Border _line1, _line2, _line3;
+            string _feedTop;      // the newest step drawn: a new one on top moves the offset so the rows scrolled to stay
             readonly Button _close, _pause, _select, _replay, _clear;
             readonly CheckBox _onModel, _follow;
             readonly DispatcherTimer _tick;
@@ -288,10 +291,18 @@ namespace T3LabRevit.Core
                 root.Children.Add(_paused);
                 _line1 = new Border { Height = 1, Margin = new Thickness(12, 2, 12, 6) };
                 root.Children.Add(_line1);
-                _recent = new TextBlock { Text = T3Style.Recent, FontSize = 10, Margin = new Thickness(12, 0, 12, 2) };
-                root.Children.Add(_recent);
-                _feed.Margin = new Thickness(12, 0, 12, 6);
-                root.Children.Add(_feed);
+                _recent = new TextBlock { Text = T3Style.Recent, FontSize = 10 };
+                _feedMore = new TextBlock { FontSize = 10 };
+                root.Children.Add(SectionHead(_recent, _feedMore));
+                _feedScroll = Scroller(_feed, T3Style.FeedShown * FeedRowH);
+                root.Children.Add(_feedScroll);
+                _line3 = new Border { Height = 1, Margin = new Thickness(12, 2, 12, 6) };
+                root.Children.Add(_line3);
+                _filesTitle = new TextBlock { Text = T3Style.FilesTitle, FontSize = 10 };
+                _filesMore = new TextBlock { FontSize = 10 };
+                root.Children.Add(SectionHead(_filesTitle, _filesMore));
+                _filesScroll = Scroller(_files, T3Style.FilesShown * FileRowH);
+                root.Children.Add(_filesScroll);
                 _line2 = new Border { Height = 1, Margin = new Thickness(12, 2, 12, 6) };
                 root.Children.Add(_line2);
 
@@ -332,6 +343,24 @@ namespace T3LabRevit.Core
             }
 
             SolidColorBrush P(uint argb, byte alpha = 255) => B(AgentCursors.C(argb), alpha);
+
+            /// <summary>"RECENT" on the left, "30 steps · scroll for more" on the right.</summary>
+            static UIElement SectionHead(TextBlock left, TextBlock right)
+            {
+                var head = new DockPanel { Margin = new Thickness(12, 0, 12, 2) };
+                DockPanel.SetDock(right, Dock.Right);
+                head.Children.Add(right);
+                head.Children.Add(left);
+                return head;
+            }
+
+            /// <summary>A list that shows at most maxHeight px and scrolls the rest (the bar keeps its height).</summary>
+            static ScrollViewer Scroller(StackPanel content, double maxHeight) => new ScrollViewer
+            {
+                Content = content, MaxHeight = maxHeight, Margin = new Thickness(12, 0, 8, 6), Padding = new Thickness(0, 0, 4, 0),
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Focusable = false, PanningMode = PanningMode.VerticalOnly,
+            };
 
             /// <summary>A flat button that follows the bar's palette (WPF's own chrome stays light in a dark bar).</summary>
             static Button FlatButton(string text, string tip)
@@ -397,7 +426,7 @@ namespace T3LabRevit.Core
                     catch (Exception ex) { Log.Error("agent cursors snapshot: " + ex.Message); }
                     Render();
                 }
-                else if (++_idleTicks % 10 == 0 && (_view.Feed.Count > 0 || _view.Agents.Any(a => a.LastEnd.HasValue))) Render();   // "3 min ago"
+                else if (++_idleTicks % 10 == 0 && (_view.Feed.Count > 0 || _view.Files.Count > 0 || _view.Agents.Any(a => a.LastEnd.HasValue))) Render();   // "3 min ago"
             }
 
             public void SetView(AgentCursors.View view)
@@ -413,10 +442,10 @@ namespace T3LabRevit.Core
                 _frame.BorderBrush = P(_p.Line);
                 _win.Foreground = P(_p.Text);
                 _title.Foreground = P(_p.Text);
-                _recent.Foreground = P(_p.Muted);
+                _recent.Foreground = _feedMore.Foreground = _filesTitle.Foreground = _filesMore.Foreground = P(_p.Muted);
                 _toast.Foreground = P(_p.Muted);
                 _paused.Foreground = P(_p.Warn);
-                _line1.Background = _line2.Background = P(_p.Line);
+                _line1.Background = _line2.Background = _line3.Background = P(_p.Line);
                 _onModel.Foreground = _follow.Foreground = P(_p.Text);
                 foreach (Button b in new[] { _close, _pause, _select, _replay, _clear })
                 {
@@ -452,9 +481,8 @@ namespace T3LabRevit.Core
                     }
                     foreach (AgentCursors.AgentView a in _view.Agents.Take(T3Style.AgentRows)) _agents.Children.Add(AgentBlock(a));
 
-                    _feed.Children.Clear();
-                    if (_view.Feed.Count == 0) _feed.Children.Add(new TextBlock { Text = "Nothing yet.", Foreground = P(_p.Muted) });
-                    foreach (AgentCursors.StepView s in _view.Feed.Take(T3Style.FeedRows)) _feed.Children.Add(StepRow(s));
+                    RenderFeed();
+                    RenderFiles();
                 }
                 finally { _updating = false; }
             }
@@ -553,6 +581,67 @@ namespace T3LabRevit.Core
                 }
                 panel.Children.Add(new Border { Height = 1, Background = P(_p.Line), Margin = new Thickness(0, 8, 0, 0) });
                 return panel;
+            }
+
+            static string Key(AgentCursors.StepView s) => s == null ? null : s.Agent + "|" + s.Caption + "|" + s.When.Ticks;
+
+            /// <summary>RECENT: every step kept (FeedSize); the person's scroll offset stays on the same rows when new ones land on top.</summary>
+            void RenderFeed()
+            {
+                double offset = _feedScroll.VerticalOffset;
+                int shift = 0;
+                if (_feedTop != null)
+                {
+                    int at = _view.Feed.FindIndex(x => Key(x) == _feedTop);
+                    shift = at > 0 ? at : 0;
+                }
+                _feedTop = Key(_view.Feed.FirstOrDefault());
+                _feed.Children.Clear();
+                _feedMore.Text = _view.Feed.Count > T3Style.FeedShown ? T3Style.MoreSteps(_view.Feed.Count) : "";
+                if (_view.Feed.Count == 0) _feed.Children.Add(new TextBlock { Text = T3Style.NoSteps, Foreground = P(_p.Muted) });
+                foreach (AgentCursors.StepView s in _view.Feed) _feed.Children.Add(StepRow(s));
+                if (offset <= 0) return;
+                _feedScroll.UpdateLayout();
+                double add = _feed.Children.OfType<FrameworkElement>().Take(shift).Sum(c => c.ActualHeight + c.Margin.Top + c.Margin.Bottom);
+                _feedScroll.ScrollToVerticalOffset(offset + add);
+            }
+
+            /// <summary>FILES: every model the agents worked in (FilesMax), background ones tagged; FilesShown rows, the rest scroll.</summary>
+            void RenderFiles()
+            {
+                _files.Children.Clear();
+                _filesMore.Text = _view.Files.Count > T3Style.FilesShown ? T3Style.MoreFiles(_view.Files.Count) : "";
+                if (_view.Files.Count == 0) _files.Children.Add(new TextBlock { Text = T3Style.NoFiles, Foreground = P(_p.Muted) });
+                foreach (AgentCursors.FileView f in _view.Files)
+                {
+                    var row = new DockPanel { Height = FileRowH, ToolTip = f.Background ? f.Name + " · " + T3Style.BackgroundTip : f.Name };
+                    for (int i = Math.Min(f.Agents.Count, 4) - 1; i >= 0; i--)
+                    {
+                        var dot = new Ellipse { Width = 8, Height = 8, Fill = B(f.Agents[i]), Margin = new Thickness(3, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = f.AgentNames[i] };
+                        DockPanel.SetDock(dot, Dock.Right);
+                        row.Children.Add(dot);
+                    }
+                    var meta = new TextBlock { Text = T3Style.FileMeta(f.Calls, f.When), FontSize = 11, Foreground = P(_p.Muted), Margin = new Thickness(6, 0, 2, 0), VerticalAlignment = VerticalAlignment.Center };
+                    DockPanel.SetDock(meta, Dock.Right);
+                    row.Children.Add(meta);
+                    if (f.Background)
+                    {
+                        var tag = new Border
+                        {
+                            BorderBrush = P(_p.Line), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(2), Padding = new Thickness(4, 0, 4, 0),
+                            Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+                            Child = new TextBlock { Text = T3Style.BackgroundTag, FontSize = 10, Foreground = P(_p.Muted) },
+                        };
+                        DockPanel.SetDock(tag, Dock.Right);
+                        row.Children.Add(tag);
+                    }
+                    row.Children.Add(new TextBlock
+                    {
+                        Text = f.Name, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center,
+                        Foreground = P(_p.Text), FontWeight = f.Active ? FontWeights.SemiBold : FontWeights.Normal,
+                    });
+                    _files.Children.Add(row);
+                }
             }
 
             UIElement StepRow(AgentCursors.StepView s)

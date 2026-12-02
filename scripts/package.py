@@ -72,6 +72,7 @@ def entries(configuration="Release"):
             path = os.path.join(dirpath, name)
             out.append((path, TOP + "/pylib/" + os.path.relpath(path, stdlib).replace(os.sep, "/")))
     for src, arc in (("bridge/t3lab_revit_bridge.py", "bridge/bridge.py"), ("bridge/tools_snapshot.json", "bridge/tools_snapshot.json"),
+                     ("bridge/t3lab_agent_bar.py", "bridge/t3lab_agent_bar.py"),
                      ("scripts/register_mcp.py", "scripts/register_mcp.py"), ("install.ps1", "install.ps1"),
                      ("Install.cmd", "Install.cmd"), ("README.md", "README.md"), ("INSTALL_FOR_AI.md", "INSTALL_FOR_AI.md"),
                      ("LICENSE", "LICENSE")):

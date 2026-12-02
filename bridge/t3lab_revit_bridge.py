@@ -21,7 +21,7 @@ it, and when it disappears (connection refused) calls fail over to another live
 instance. A call can pin an instance with an `revit_port` argument (stripped
 before forwarding); a pinned call never fails over.
 
-Command line: `python -I bridge.py help` (status, tools, help, call, cursors, reload, connect, verify).
+Command line: `python -I bridge.py help` (status, tools, help, call, cursors, bar, reload, connect, verify).
 
 Several AI apps share one Revit: the add-in runs one call at a time in a fair
 order (Conductor.cs). Each call carries this bridge's lane and queue_wait_s; a
@@ -55,7 +55,8 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-BRIDGE_VERSION = "1.1.1"
+BRIDGE_VERSION = "3.0.0"      # = t3lab-revit-api core/bridge.py: one version for every T3Lab MCP
+HOST = "Revit"              # the app name on the T3Lab Agent Bar
 SERVER_NAME = "t3lab-revit-mcp"
 
 PORT_MIN, PORT_MAX = 48910, 48918      # = T3LabRevit.Core Entry.PortMin/PortMax
@@ -409,6 +410,95 @@ def audit(name, result, seconds, port):
         log("audit not written: {}".format(ex))
 
 
+# --------------------------------------------------------------------------- activity (T3Lab Agent Bar)
+# Same block in the bridges of T3Lab Revit / CAD / SketchUp / ArchiCAD MCP (docs/agent-cursors-ui.md): a start and an
+# end line per tool call in <DATA_DIR>/activity.jsonl, read by bridge/t3lab_agent_bar.py, the bar that scrolls through
+# every action and every file of every T3Lab MCP on this PC. Tool name, file name and timing only, never argument values.
+
+ACTIVITY_FILE = os.path.join(DATA_DIR, "activity.jsonl")
+ACTIVITY_MAX = 512 * 1024          # bytes; then the file moves to activity.1.jsonl and starts again
+FILE_ARGS = ("path", "file", "file_path", "output_path", "output_file", "csv_path", "pdf_path", "folder", "output_folder",
+             "source_path", "target_path", "template_path")
+KIND_WORDS = (("delete", ("delete", "remove", "purge", "erase")),
+              ("file", ("export", "import", "save", "open", "publish", "print", "load", "close", "new_", "rename_document")),
+              ("view", ("zoom", "screenshot", "view", "select", "scene", "camera", "isolate")),
+              ("create", ("create", "add", "place", "draw", "copy", "duplicate", "new")),
+              ("code", ("run_command", "eval_ruby", "send_code", "execute", "script")))
+
+
+class Activity:
+    lock = threading.Lock()
+    seq = 0
+
+
+def action_kind(name, read_only):
+    """read / create / modify / delete / file / view / code: the colour of a step on every T3Lab bar (T3Style.Action)."""
+    low = (name or "").lower()
+    if low in EXPERIMENTAL:
+        return "code"
+    for kind, words in KIND_WORDS:
+        if any(w in low for w in words):
+            if read_only and kind not in ("view",):
+                return "read"
+            return kind
+    return "read" if read_only else "modify"
+
+
+def touched_file(args):
+    """(file name, full path, background) a call works in, from its document pin or a path argument; None when none."""
+    doc = args.get(DOC_PIN) if isinstance(args, dict) else None
+    if isinstance(doc, str) and doc.strip():
+        return os.path.basename(doc.strip()), doc.strip(), True
+    for key in FILE_ARGS:
+        value = args.get(key) if isinstance(args, dict) else None
+        if isinstance(value, str) and value.strip():
+            return os.path.basename(value.strip().rstrip("\\/")) or value.strip(), value.strip(), True
+    return None
+
+
+def activity_write(entry):
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        with Activity.lock:
+            try:
+                if os.path.getsize(ACTIVITY_FILE) > ACTIVITY_MAX:
+                    os.replace(ACTIVITY_FILE, ACTIVITY_FILE.replace(".jsonl", ".1.jsonl"))
+            except OSError:
+                pass
+            with open(ACTIVITY_FILE, "a", encoding="utf-8") as f:
+                f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except OSError as ex:
+        log("activity not written: {}".format(ex))
+
+
+def activity_start(name, args):
+    """The start line of a call; returns what activity_end needs."""
+    if not AUDIT:
+        return None
+    with Activity.lock:
+        Activity.seq += 1
+        call = "{}-{}".format(SESSION, Activity.seq)
+    tool = {t.get("name"): t for t in cached_tools()}.get(name) or {}
+    read_only = bool((tool.get("annotations") or {}).get("readOnlyHint")) or State.tiers.get(name) == "read"
+    entry = {"ts": round(time.time(), 3), "host": HOST, "phase": "start", "call": call, "session": SESSION,
+             "agent": (State.client or {}).get("name") or "ai", "tool": name, "title": tool.get("title") or name,
+             "kind": action_kind(name, read_only)}
+    found = touched_file(args)
+    if found:
+        entry["file"], entry["path"], entry["background"] = found
+    activity_write(entry)
+    return entry
+
+
+def activity_end(start, result, seconds):
+    if not start:
+        return
+    entry = {k: start[k] for k in ("host", "call", "session", "agent", "tool", "title", "kind", "file", "path", "background") if k in start}
+    entry.update({"ts": round(time.time(), 3), "phase": "end", "ok": error_code(result) is None,
+                  "error_code": error_code(result), "s": round(seconds, 3)})
+    activity_write(entry)
+
+
 def cap(result):
     """Keep each text block under MAX_TEXT_CHARS (the client rejects huge results)."""
     for block in (result or {}).get("content") or []:
@@ -474,9 +564,11 @@ def call_tool(params):
         return call_local(name, args)
     started = time.time()
     pinned = args.pop(PIN_ARG, None)
+    act = activity_start(name, args)
     result = refusal(name)
     if result is None:
         result = forward_call(name, args, pinned)
+    activity_end(act, result, time.time() - started)
     with State.lock:
         port = int(pinned) if pinned else State.current_port
     audit(name, result, time.time() - started, port)
@@ -593,6 +685,7 @@ Commands
                                 run a tool; values typed from its schema: numbers, true/false, lists as a,b,c, objects as JSON
                                 text the shell turns into ? (Vietnamese in PowerShell 5.1, cmd): --json-file, UTF-8
   cursors [status|on|pause]     the Agent Cursors bar (only the user turns it off or resumes, on the bar or the ribbon)
+  bar                           the T3Lab Agent Bar: every step and file of every T3Lab MCP on this PC, scrollable
   reload                        load the add-in core again after an update
   connect [--check] [--remove] [--clients=a,b]
                                 add this Revit to the AI apps on this PC (or check / remove), as the Connect AI button
@@ -609,7 +702,7 @@ Options
 Exit codes: 0 done, 1 the tool or Revit refused or failed (error_code in the output), 2 wrong command or arguments (nothing ran).
 """
 
-CLI_COMMANDS = ("status", "tools", "help", "call", "cursors", "reload", "connect", "verify")
+CLI_COMMANDS = ("status", "tools", "help", "call", "cursors", "bar", "reload", "connect", "verify")
 CLI_GLOBAL = {"agent", "tier", "deny", "lane", "queue-wait", "audit", "port", "document", "out", "pick", "json", "json-file",
               "check", "remove", "clients", "ext", "since", "expect"}
 
@@ -861,6 +954,21 @@ def cli_connect(flags):
     return subprocess.call(cmd)
 
 
+def cli_bar():
+    """bridge.py bar: the T3Lab Agent Bar (t3lab_agent_bar.py next to this file), every step and file of every T3Lab MCP."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    script = next((p for p in (os.path.join(here, "t3lab_agent_bar.py"), os.path.join(here, "agent_bar.py")) if os.path.isfile(p)), None)
+    if script is None:
+        print("t3lab_agent_bar.py is not next to this bridge: install again (README).")
+        return 1
+    exe = sys.executable
+    if os.name == "nt" and exe.lower().endswith("python.exe") and os.path.isfile(exe[:-10] + "pythonw.exe"):
+        exe = exe[:-10] + "pythonw.exe"     # no console window behind the bar
+    subprocess.Popen([exe, "-I", script], close_fds=True)
+    print(json.dumps({"bar": "started", "script": script}))
+    return 0
+
+
 # file signatures: the first bytes of a finished export
 SIGNATURES = {
     ".pdf": [b"%PDF"], ".dwg": [b"AC10"], ".ifc": [b"ISO-10303-21"], ".png": [b"\x89PNG"], ".jpg": [b"\xff\xd8"],
@@ -939,6 +1047,8 @@ def cli(argv):
             if action not in ("status", "on", "pause"):
                 raise CliError("cursors: status, on or pause (only the user turns it off or resumes)")
             return cli_call("agent_cursors", dict(flags, action=action))
+        if command == "bar":
+            return cli_bar()
         if command == "reload":
             return cli_call("reload_addin", flags)
         if command == "connect":

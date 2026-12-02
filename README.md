@@ -252,3 +252,10 @@ Test (không cần Revit): `python -I tests/smoke_bridge.py` · `python -I tests
 > Báo lỗi ở Issues kèm file log.
 
 MIT License · © T3Lab
+
+## Lịch sử
+
+| Version | Nội dung |
+|---|---|
+| 3.0.0 | Version chung cho mọi T3Lab MCP, theo MCP của t3lab-revit-api (bridge 3.0.0). Agent Cursors: **RECENT** giữ 30 bước, 6 dòng hiện, phần còn lại **cuộn** (vị trí cuộn giữ nguyên khi có bước mới); mục **FILES** mới liệt kê mọi model agent đã làm việc (cả model mở trên nền, nhãn `background`), 5 dòng hiện, còn lại cuộn. Bridge: nhật ký `activity.jsonl` (start / end mỗi call, không ghi giá trị tham số) và lệnh `bridge.py bar` mở **T3Lab Agent Bar** — một cửa sổ cuộn qua mọi action và mọi file của mọi T3Lab MCP (Revit, AutoCAD, SketchUp, Archicad). Thiết kế chung: `docs/agent-cursors-ui.md`. |
+| 1.1.1 | Chữ dùng chung `T3Style` với CAD MCP; dòng lệnh từ chối chữ bị shell đổi thành `?`. |
