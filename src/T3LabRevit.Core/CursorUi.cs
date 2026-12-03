@@ -235,7 +235,7 @@ namespace T3LabRevit.Core
         /// <summary>
         /// The bar, laid out like T3Lab CAD MCP's palette (same order, words and T3Style colours; Revit's theme picks light or
         /// dark): per agent its pointer, name, status, counts, goal, plan with progress and the band of what runs now; RECENT;
-        /// then Show on model / Follow and Pause / Select changes / Replay / Clear.
+        /// then Show on model / Follow and Pause / Select / Replay / Clear.
         /// </summary>
         sealed class Hud
         {
