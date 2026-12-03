@@ -90,7 +90,7 @@ thứ tự, icon (T3 Space Line của t3lab-revit-api, theo theme sáng / tối 
   *Idle · last step 3 min ago*.
 - **Mỗi chat một agent**: hai cửa sổ Claude Code là "Claude Code" và "Claude Code 2", hai màu, hai con trỏ.
 - **Nút** (cùng thứ tự với AutoCAD): **Pause / Resume** (mọi tool thay đổi model hoặc ghi file bị từ chối; tool đọc vẫn
-  chạy) · **Select changes** · **Replay** (chiếu lại các thay đổi gần nhất trong model, từng bước, với con trỏ) · **Clear**.
+  chạy) · **Select** · **Replay** (chiếu lại các thay đổi gần nhất trong model, từng bước, với con trỏ) · **Clear**.
 - **Show on model** (mặc định bật): con trỏ của từng AI lướt tới element nó đọc/tạo/sửa trên mọi view đang mở, khung màu
   theo loại việc (xanh lá = tạo, xanh dương = sửa, đỏ đứt nét = xoá, xám = đọc); **Follow** zoom Revit theo AI.
   - Tag con trỏ nền pastel + chữ đậm màu (dễ đọc trên view trắng), ghi **thứ vừa làm**: "Claude · Wall 3450 × 200",
@@ -98,7 +98,7 @@ thứ tự, icon (T3 Space Line của t3lab-revit-api, theo theme sáng / tối 
   - **Vẽ theo (draw-along)**: tường, trục, dầm, line mới tạo → con trỏ chạy dọc từ đầu tới cuối từng cái trên view
     đang mở, kèm một vệt màu.
   - Hai AI cùng trỏ một chỗ thì đứng lệch nhau, không đè lên nhau.
-- **Select changes**: chọn (và zoom) mọi element AI đã tạo/sửa trong model này. Thay đổi lấy từ sự kiện
+- **Select**: chọn (và zoom) mọi element AI đã tạo/sửa trong model này. Thay đổi lấy từ sự kiện
   `DocumentChanged` của Revit, nên đúng cả khi tool không trả id.
 
 ## Lệnh: nút, lệnh gõ, CLI, tool MCP

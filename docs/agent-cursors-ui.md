@@ -56,7 +56,7 @@ Từ trên xuống (cùng thứ tự, cùng chữ ở Revit HUD, AutoCAD palette
 5. **FILES** — `12 files · scroll for more`. Mỗi dòng: tên file (đậm = file đang active) · nhãn `background` · `3 calls · 12 s`
    · chấm màu từng agent đã đụng file.
 6. Show on model / drawing · Follow.
-7. Pause / Resume · Select changes (n) · Replay · Clear. Footer `© Copyright by T3Lab` (SketchUp, Agent Bar).
+7. Pause / Resume · Select (n) · Replay · Clear. Footer `© Copyright by T3Lab` (SketchUp, Agent Bar).
 
 ### Cuộn lịch sử (yêu cầu 2026-12-02)
 

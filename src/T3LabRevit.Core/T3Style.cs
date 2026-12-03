@@ -108,7 +108,7 @@ namespace T3LabRevit.Core
         public static string TaskMark(bool done, bool now) => done ? "✓" : now ? "▸" : "○";
 
         public const string Title = "T3Lab Agent Cursors", Recent = "RECENT", Empty = "Waiting for an AI app", Thinking = "Waiting for the agent";
-        public const string Pause = "Pause", Resume = "Resume", Select = "Select changes", Replay = "Replay", Clear = "Clear", Follow = "Follow";
+        public const string Pause = "Pause", Resume = "Resume", Select = "Select", Replay = "Replay", Clear = "Clear", Follow = "Follow";
         public const string PausedNote = "Paused: AI changes are refused until you press Resume. Read-only tools still run.";
         public const string PauseTip = "Pause AI changes: tools that change the model or write files are refused until you press Resume";
         public const string ReplayTip = "Show the AI's last changes again, one by one, with its cursor";
