@@ -77,7 +77,7 @@ thứ tự, icon (T3 Space Line của t3lab-revit-api, theo theme sáng / tối 
 | **Start / Stop** | Bật/tắt server MCP (tắt thì lần mở Revit sau cũng không tự chạy, tới khi bấm Start) |
 | **Agent Cursors** | Bật/tắt thanh theo dõi AI (server đang tắt thì bật luôn server) |
 | **Connect AI** | Thêm Revit vào mọi AI app trên máy, hoặc chỉ kiểm tra (chạy `install.ps1 -ConnectOnly` / `-Check`) |
-| **Status** · **Reload** | Port, tool, số lần gọi, hàng đợi, Agent Cursors, log · nạp lại `T3LabRevit.Core.dll` sau khi cập nhật, không cần restart Revit |
+| **Status** · **Settings** · **Reload** | Port, tool, số lần gọi, hàng đợi, Agent Cursors, log · [MCP Settings](#mcp-settings) · nạp lại `T3LabRevit.Core.dll` sau khi cập nhật, không cần restart Revit |
 
 ## Agent Cursors
 
@@ -101,9 +101,24 @@ thứ tự, icon (T3 Space Line của t3lab-revit-api, theo theme sáng / tối 
 - **Select**: chọn (và zoom) mọi element AI đã tạo/sửa trong model này. Thay đổi lấy từ sự kiện
   `DocumentChanged` của Revit, nên đúng cả khi tool không trả id.
 
+## MCP Settings
+
+Một cửa sổ nhỏ, bản gọn của MCP Control trong T3Lab Lite, giống hệt nhau ở 5 T3Lab MCP (`bridge/t3lab_mcp_settings.py`).
+Mở bằng nút **Settings** (Add-Ins › T3Lab MCP), nút **Settings** trên T3Lab Agent Bar, hoặc `python -I "%APPDATA%\T3LabRevit\bridge.py" settings`.
+
+| Tab | Việc |
+|---|---|
+| **Connect** | *Connect all AI apps* · *Check* · *Remove* (chạy `bridge.py connect`, kết quả hiện ngay trong cửa sổ) · đoạn JSON `mcpServers` + *Copy* cho AI app khác |
+| **Settings** | AI được làm gì: *Read only* / *Change* / *Everything* (= `--tier` read · trusted · experimental) · tool bị chặn (`--deny`) · thời gian chờ lượt tối đa (`--queue-wait`) · audit log · khởi động server cùng Revit (`autostart.off`) |
+
+Lưu ở `%APPDATA%\T3LabRevit\settings.json`, áp cho **mọi** AI app dùng Revit từ lệnh gọi kế tiếp (không cần restart AI app).
+Cờ `--tier` / `--deny` hoặc biến `T3LABREVIT_*` trong config của một AI app vẫn thắng cho app đó. Không có tool MCP nào đổi
+được cài đặt này: chỉ người dùng (cửa sổ hoặc `bridge.py settings set tier=read deny=a,b queue_wait_s=60 audit=off`).
+Python nhúng (embeddable) không có tkinter: khi đó cửa sổ mở `settings.json` trong Notepad.
+
 ## Lệnh: nút, lệnh gõ, CLI, tool MCP
 
-Mọi việc trên ribbon đều làm được từ dòng lệnh (`B` = `python -I "%APPDATA%\T3LabRevit\bridge.py"`) và — trừ Start / Stop, Connect AI — từ AI app qua MCP. Cùng bảng ở README của T3Lab CAD MCP.
+Mọi việc trên ribbon đều làm được từ dòng lệnh (`B` = `python -I "%APPDATA%\T3LabRevit\bridge.py"`) và — trừ Start / Stop, Connect AI, Settings — từ AI app qua MCP. Cùng bảng ở README của T3Lab CAD MCP.
 
 | Việc | Revit (Add-Ins › T3Lab MCP) | AutoCAD (Add-ins › T3Lab MCP · lệnh gõ) | Dòng lệnh | Tool MCP |
 |---|---|---|---|---|
@@ -111,6 +126,7 @@ Mọi việc trên ribbon đều làm được từ dòng lệnh (`B` = `python 
 | Agent Cursors | Agent Cursors | Agent Cursors · `T3CURSORS` | `B cursors status\|on\|pause` | `agent_cursors` (status · on · pause) |
 | Tắt Agent Cursors · Resume | nút trên thanh / ribbon | nút trên bảng / `T3CURSORS` | — (chỉ người dùng) | — (chỉ người dùng) |
 | Kết nối AI app | Connect AI | Connect AI · `T3MCPCONNECT` | `B connect [--check] [--remove]` | — |
+| Cài đặt MCP | Settings | Settings · `T3MCPSETTINGS` | `B settings` (cửa sổ) · `B settings show` · `B settings set tier=read ...` | — (chỉ người dùng) |
 | Trạng thái | Status | Status · `T3MCPSTATUS` | `B status` | `get_revit_context` / `get_status` |
 | Nạp lại core | Reload | Reload · `T3MCPRELOAD` | `B reload` | `reload_addin` |
 | Mọi tool | — | — | `B call <tool> --tham_so=giá_trị` | chính tool đó |
@@ -226,7 +242,7 @@ python scripts/gen_tools_snapshot.py && python scripts/package.py      # -> dist
 powershell -ExecutionPolicy Bypass -File install.ps1 -Source dist\T3LabRevitMCP.zip
 ```
 
-Test (không cần Revit): `python -I tests/smoke_bridge.py` · `python -I tests/test_register.py` ·
+Test (không cần Revit): `python -I tests/smoke_bridge.py` · `python -I tests/test_register.py` · `python -I tests/test_settings.py` ·
 `python -I scripts/gen_tools_snapshot.py --check`. CI (`.github/workflows/release.yml`) build 6 năm với
 `-warnaserror`, chạy test, **cài thật trên Windows runner** rồi phát hành `T3LabRevitMCP.zip` mỗi lần merge vào `main`.
 

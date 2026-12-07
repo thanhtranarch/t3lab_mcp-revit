@@ -32,6 +32,8 @@ namespace T3LabRevit.Loader
             ["connect"] = Icon(Token.Ink, RackTop, Token.Ink, RackBottom, Token.Ink2, Leds, Token.Signal, "M20 8h4v14h-4M24 15h4"),
             // Status: the server + a heartbeat badge
             ["status"] = Icon(Token.Ink, RackTop, Token.Ink, RackBottomCut, Token.Ink2, Leds, Token.Signal, "M20 24h1l2 -4l3 6l2 -2"),
+            // MCP Settings: the server + a two-slider badge
+            ["settings"] = Icon(Token.Ink, RackTop, Token.Ink, RackBottomCut, Token.Ink2, Leds, Token.Signal, "M20 21h8M20 26h8M23 19v4M26 24v4"),
             // Reload: the server + a refresh badge
             ["reload"] = Icon(Token.Ink, RackTop, Token.Ink, RackBottomCut, Token.Ink2, Leds, Token.Signal, "M28 24a4 4 0 1 1 -4 -4M22 18l2 2l-2 2"),
         };
