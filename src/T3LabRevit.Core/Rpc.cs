@@ -63,6 +63,13 @@ namespace T3LabRevit.Core
             ["active_document"] = Entry.ActiveDocument,
             ["calls"] = Interlocked.Read(ref Entry.CallCount),
             ["queue"] = QueueStatus(),
+            // optional features: "dry_run" = review before apply on the tools listed here (docs/review-before-apply.md)
+            ["capabilities"] = new List<object> { Preview.Capability },
+            ["preview"] = new Dictionary<string, object>
+            {
+                ["token_ttl_s"] = (int)Preview.Tokens.Ttl.TotalSeconds,
+                ["tools"] = Registry.PreviewTools.Cast<object>().ToList(),
+            },
         };
 
         /// <summary>Conductor status with display names ("Claude Code"), never the bridge session ids.</summary>
@@ -82,6 +89,8 @@ namespace T3LabRevit.Core
         {
             ToolDef def = Registry.Get(name);
             if (def == null) return ErrorResult($"Unknown tool '{name}'. Call tools/list (or get_revit_context) to see the tools.");
+            object unsupported = PreviewUnsupported(def, args);
+            if (unsupported != null) return unsupported;
             Interlocked.Increment(ref Entry.CallCount);
             var sw = Stopwatch.StartNew();
             string outcome = "ok";
@@ -155,6 +164,14 @@ namespace T3LabRevit.Core
                 return Coded("needs_active_document", na.Message, true,
                     "Call again without revit_document, after manage_document action=activate makes that model the active one.");
             }
+            catch (StalePreviewException sp)
+            {
+                outcome = "stale preview: " + PreviewTokens.Reason(sp.Why);
+                error = sp.Message;
+                return Coded("stale_preview", sp.Message, true,
+                    "Call the tool again with dry_run=true, show the new changes, then apply with the new preview_token.", 0,
+                    new Dictionary<string, object> { ["reason"] = PreviewTokens.Reason(sp.Why) });
+            }
             catch (ToolError te) when (refused)
             {
                 outcome = "paused";
@@ -220,8 +237,26 @@ namespace T3LabRevit.Core
             return ErrorResult(Json.Write(d));
         }
 
+        /// <summary>
+        /// dry_run / preview_token sent to a write tool that has no review before apply: refused before anything runs, so a
+        /// client that meant "preview" never changes the model by mistake. Tools with a dry_run of their own (purge_unused,
+        /// schedule_roundtrip, manage_types, manage_sheets) keep it.
+        /// </summary>
+        static object PreviewUnsupported(ToolDef def, Args args)
+        {
+            if (def.Preview || def.Kind == ToolKind.Read) return null;
+            bool ownDryRun = def.Schema.TryGetValue("properties", out object p) && p is Dictionary<string, object> props && props.ContainsKey(Registry.DryRunArg);
+            bool dry;
+            try { dry = args.Bool(Registry.DryRunArg, false); }
+            catch (ToolError) { dry = true; }
+            if (!args.Has(Registry.PreviewTokenArg) && (ownDryRun || !dry)) return null;
+            return Coded("dry_run_unsupported",
+                $"{def.Name} has no review before apply ({(args.Has(Registry.PreviewTokenArg) ? "preview_token" : "dry_run")} is not one of its arguments). Nothing was run.",
+                false, "Call it without dry_run / preview_token after the user agreed to the change.");
+        }
+
         /// <summary>A refusal an agent can act on: {error_code, message, retryable, nothing_ran, hint}.</summary>
-        static object Coded(string code, string message, bool retryable, string hint, int retryAfterS = 0)
+        static object Coded(string code, string message, bool retryable, string hint, int retryAfterS = 0, Dictionary<string, object> extra = null)
         {
             var d = new Dictionary<string, object>
             {
@@ -232,6 +267,7 @@ namespace T3LabRevit.Core
                 ["hint"] = hint,
             };
             if (retryAfterS > 0) d["retry_after_s"] = retryAfterS;
+            if (extra != null) foreach (KeyValuePair<string, object> kv in extra) d[kv.Key] = kv.Value;
             return ErrorResult(Json.Write(d));
         }
 
@@ -252,8 +288,14 @@ namespace T3LabRevit.Core
                     uidoc = null;
                 }
             }
+            // review before apply: the switches are the add-in's, never the tool's (dry_run wins over preview_token)
+            bool dryRun = def.Preview && args.Bool(Registry.DryRunArg, false);
+            string token = def.Preview ? args.Take(Registry.PreviewTokenArg) : null;
+            if (def.Preview) args.Take(Registry.DryRunArg);
+            if (dryRun) token = null;
             AgentCursors.SetDocument(step, doc?.Title, uidoc != null, uidoc == null && doc != null && Documents.IsBackground(doc));
-            AgentCursors.StartCapture(step, def, doc);   // after the pin: "before" boxes come from the model the call works in
+            // after the pin: "before" boxes come from the model the call works in; a dry run leaves nothing to show
+            AgentCursors.StartCapture(step, def, doc, !dryRun);
             if (def.NeedsDocument && doc == null)
                 throw new ToolError("No model is open in Revit. Ask the user to open one, or use manage_document action=open.");
 
@@ -262,7 +304,9 @@ namespace T3LabRevit.Core
             if (def.Kind == ToolKind.Write && def.Tx && doc != null)
             {
                 if (doc.IsReadOnly) throw new ToolError($"'{doc.Title}' is read-only in Revit; nothing was changed.");
-                result = InTransaction(ctx, def.Title, () => def.Handler(ctx, args));
+                if (dryRun) result = Preview.DryRun(ctx, def, args, ArgsHash.Of(args.ToDictionary()));
+                else if (token != null) result = Preview.Apply(ctx, def, args, token, ArgsHash.Of(args.ToDictionary()));
+                else result = InTransaction(ctx, def.Title, () => def.Handler(ctx, args));
             }
             else
             {
@@ -286,7 +330,7 @@ namespace T3LabRevit.Core
             Document doc = ctx.Doc;
             using (var t = new Transaction(doc, "T3Lab MCP · " + title))
             {
-                var collector = new FailureCollector(ctx.Warnings);
+                var collector = new FailureCollector(ctx);
                 FailureHandlingOptions opts = t.GetFailureHandlingOptions();
                 opts.SetFailuresPreprocessor(collector);
                 opts.SetClearAfterRollback(true);
@@ -312,12 +356,12 @@ namespace T3LabRevit.Core
 
         sealed class FailureCollector : IFailuresPreprocessor
         {
-            readonly List<string> _warnings;
+            readonly ToolContext _ctx;
             public readonly List<string> Errors = new List<string>();
 
-            public FailureCollector(List<string> warnings)
+            public FailureCollector(ToolContext ctx)
             {
-                _warnings = warnings;
+                _ctx = ctx;
             }
 
             public FailureProcessingResult PreprocessFailures(FailuresAccessor fa)
@@ -328,7 +372,11 @@ namespace T3LabRevit.Core
                     string text = m.GetDescriptionText();
                     if (m.GetSeverity() == FailureSeverity.Warning)
                     {
-                        _warnings.Add(text);
+                        _ctx.Warnings.Add(text);
+                        var ids = new List<long>();
+                        try { ids.AddRange(m.GetFailingElementIds().Select(Id.V)); }
+                        catch (Exception) { }
+                        _ctx.WarningItems.Add(new KeyValuePair<string, List<long>>(text, ids));
                         fa.DeleteWarning(m);
                     }
                     else

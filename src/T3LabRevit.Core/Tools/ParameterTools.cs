@@ -20,7 +20,7 @@ namespace T3LabRevit.Core
                     P("values", ObjAny("Parameter name -> value, applied to every element in element_ids")),
                     P("changes", "{'type':'array','items':{'type':'object','properties':{'element_id':{'type':'integer'},'parameter':{'type':'string'},'value':{}}},'description':'One change per item'}"),
                     P("target", Enum("instance (default) or type", "instance", "type"))),
-                Set);
+                Set, preview: true);
         }
 
         static object Set(ToolContext c, Args a)

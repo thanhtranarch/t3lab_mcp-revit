@@ -358,7 +358,7 @@ namespace T3LabRevit.Core
             {
                 if (!Enabled || !Paused || SafeWhilePaused.Contains(def.Name)) return false;
                 if (def.Kind == ToolKind.Read) return def.WritesFiles && !string.IsNullOrEmpty(args.Str("csv_path"));
-                if ((def.Name == "delete_elements" || def.Name == "rename_elements" || def.Name == "edit_text_notes") && args.Bool("dry_run", false)) return false;
+                if (Preview.IsDryRun(def, args)) return false;   // review before apply: rolled back, changes nothing
                 if (def.Name == "purge_unused" && args.Bool("dry_run", true)) return false;
                 return true;
             }
@@ -453,11 +453,11 @@ namespace T3LabRevit.Core
         // ---------------------------------------------------------------- change capture (main thread)
 
         /// <summary>Before a call runs: arm DocumentChanged capture for writes, remember the boxes of what a delete / move names.</summary>
-        /// <summary>doc: the model the call works in (the pinned one, not always the active one).</summary>
-        public static void StartCapture(AgentStep step, ToolDef def, Document doc)
+        /// <summary>doc: the model the call works in (the pinned one, not always the active one). capture=false: a dry run.</summary>
+        public static void StartCapture(AgentStep step, ToolDef def, Document doc, bool capture = true)
         {
             _capturing = null;
-            if (step == null || def.Kind == ToolKind.Read) return;
+            if (step == null || def.Kind == ToolKind.Read || !capture) return;
             _capturing = step;
             try
             {
@@ -551,7 +551,7 @@ namespace T3LabRevit.Core
         {
             if (def.Name == "transform_elements")
                 return string.Equals(args.Str("operation"), "copy", StringComparison.OrdinalIgnoreCase) || args.Bool("copy", false) ? ActionKind.Create : ActionKind.Modify;
-            if ((def.Name == "delete_elements" || def.Name == "rename_elements" || def.Name == "edit_text_notes") && args.Bool("dry_run", false)) return ActionKind.Read;
+            if (Preview.IsDryRun(def, args)) return ActionKind.Read;
             if (def.Name == "purge_unused" && args.Bool("dry_run", true)) return ActionKind.Read;
             if (def.Name == "manage_types" || def.Name == "manage_sheets")
             {
@@ -588,7 +588,7 @@ namespace T3LabRevit.Core
                     return act == "open" ? "Opening a model" : act == "save" || act == "save_as" ? "Saving" : act == "sync" ? "Syncing with central"
                         : act == "close" ? "Closing a model" : act == "new" ? "Creating a model" : "Switching model";
                 }
-                case "delete_elements": return (args.Bool("dry_run", false) ? "Checking delete of " : "Deleting ") + things;
+                case "delete_elements": return (Preview.IsDryRun(def, args) ? "Checking delete of " : "Deleting ") + things;
                 case "set_parameter": return "Setting parameters" + (count > 0 ? " · " + things : "");
                 case "set_active_view": return "Opening " + (args.Str("view") ?? "a view");
                 case "send_code_to_revit": return string.IsNullOrWhiteSpace(args.Str("purpose")) ? "Running Python" : Clip(args.Str("purpose").Trim(), 60);

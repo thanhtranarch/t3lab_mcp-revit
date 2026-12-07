@@ -28,50 +28,49 @@ namespace T3LabRevit.Core
                 "(switch join order of pairs); check (list which pairs are joined).",
                 ObjR("action", P("action", Enum("What to do", "join", "unjoin", "switch", "check")), Ids,
                     P("pairs", "{'type':'array','items':{'type':'array','items':{'type':'integer'}},'description':'Element id pairs'}")),
-                JoinGeometry);
+                JoinGeometry, preview: true);
 
             Registry.Add("split_element", "Split walls, beams, pipes or ducts", ToolKind.Write,
                 "Split a wall, beam (or other line-based element), pipe or duct at points (mm, projected onto it). Returns the new pieces.",
                 ObjR("element_id,points", P("element_id", Int("Element to split")), P("points", Pts("Split points [x, y] or [x, y, z] mm"))),
-                Split);
+                Split, preview: true);
 
             Registry.Add("rehost_to_level", "Move elements to another level", ToolKind.Write,
                 "Change the level of walls, floors, ceilings, columns, family instances, rooms... keeping them where they are (the " +
                 "offset is adjusted). keep_position=false keeps the offset instead (the element moves with the level).",
                 ObjR("element_ids,level", Ids, P("level", Str("Target level name or id")), P("keep_position", Bool("Keep the elevation (default true)"))),
-                Rehost);
+                Rehost, preview: true);
 
             Registry.Add("rename_elements", "Rename views, sheets, types, levels, rooms...", ToolKind.Write,
                 "Rename many elements at once: names [{element_id, name}], or element_ids + find / replace (regex=true for a regular " +
                 "expression) and / or prefix / suffix. Rooms and spaces rename their Name; sheets take number=true to change the number. " +
-                "dry_run=true shows the new names only.",
+                "dry_run=true shows the new names only (review before apply).",
                 Obj(P("names", "{'type':'array','items':{'type':'object','properties':{'element_id':{'type':'integer'},'name':{'type':'string'}}},'description':'Exact new names'}"),
                     Ids, P("find", Str("Text to find")), P("replace", Str("Replacement")), P("regex", Bool("find is a regular expression")),
-                    P("prefix", Str("Add before")), P("suffix", Str("Add after")), P("number", Bool("Sheets: change the sheet number")),
-                    P("dry_run", Bool("Preview only"))),
-                Rename);
+                    P("prefix", Str("Add before")), P("suffix", Str("Add after")), P("number", Bool("Sheets: change the sheet number"))),
+                Rename, preview: true);
 
             Registry.Add("tag_all_in_view", "Tag everything not tagged", ToolKind.Write,
                 "Tag every element of the categories visible in a view (default active) that has no tag there yet: rooms get room tags, " +
                 "the rest category tags. leader=true adds leaders.",
                 ObjR("categories", P("categories", Strs("Categories, e.g. Rooms, Doors, Walls")), P("view", Str("View name or id")),
                     P("leader", Bool("Add leaders"))),
-                TagAll);
+                TagAll, preview: true);
 
             Registry.Add("edit_text_notes", "Find and replace in text notes", ToolKind.Write,
                 "Find / replace text in text notes of a view (default all views): find, replace, regex, case_sensitive. dry_run=true lists the matches. " +
                 "Or overwrite whole notes: items [{element_id, text}] (find is then not needed).",
                 Obj(P("items", "{'type':'array','items':{'type':'object','properties':{'element_id':{'type':'integer'},'text':{'type':'string'}}},'description':'Overwrite: the new full text per text note'}"),
                     P("find", Str("Text to find")), P("replace", Str("Replacement (default empty)")), P("regex", Bool("Regular expression")),
-                    P("case_sensitive", Bool("Match case")), P("view", Str("Only this view")), P("dry_run", Bool("Preview only"))),
-                EditTextNotes, destructive: true);
+                    P("case_sensitive", Bool("Match case")), P("view", Str("Only this view"))),
+                EditTextNotes, destructive: true, preview: true);
 
             Registry.Add("place_line_based", "Place beams and line-based families", ToolKind.Write,
                 "Place structural framing (beams, braces) or other line-based families along lines [{start, end}] mm on a level, " +
                 "type = Family: Type label.",
                 ObjR("type,lines", P("type", Str("Family type label or name")), P("lines", "{'type':'array','items':{'type':'object'},'description':'Lines: start, end [x, y] or [x, y, z] mm, z above the level'}"),
                     P("level", Str("Reference level")), P("brace", Bool("Place as braces instead of beams"))),
-                PlaceLineBased);
+                PlaceLineBased, preview: true);
 
             Registry.Add("transfer_elements", "Copy from another open model", ToolKind.Write,
                 "Copy elements or types from another open model (from_document title) into the active one: element_ids from that model, " +
@@ -301,7 +300,7 @@ namespace T3LabRevit.Core
         static object Rename(ToolContext c, Args a)
         {
             Document doc = c.Doc;
-            bool number = a.Bool("number", false), dry = a.Bool("dry_run", false);
+            bool number = a.Bool("number", false);
             var jobs = new List<Tuple<Element, string>>();
             foreach (Args n in a.Objs("names")) jobs.Add(Tuple.Create(Rv.Get(doc, Id.Make(Args.ToLong(n.Raw("element_id"), "element_id"))), n.ReqStr("name")));
             if (a.Has("element_ids"))
@@ -323,14 +322,11 @@ namespace T3LabRevit.Core
                 string old = CurrentName(j.Item1, number);
                 var row = new Dictionary<string, object> { ["id"] = Id.V(j.Item1.Id), ["old"] = old, ["new"] = j.Item2 };
                 if (old == j.Item2) { row["skipped"] = "same"; rows.Add(row); continue; }
-                if (!dry)
-                {
-                    try { SetName(j.Item1, j.Item2, number); ok++; }
-                    catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException || ex is InvalidOperationException) { row["error"] = ex.Message; }
-                }
+                try { SetName(j.Item1, j.Item2, number); ok++; }
+                catch (Exception ex) when (ex is Autodesk.Revit.Exceptions.ApplicationException || ex is InvalidOperationException) { row["error"] = ex.Message; }
                 if (rows.Count < 200) rows.Add(row);
             }
-            return new Dictionary<string, object> { ["dry_run"] = dry, ["renamed"] = ok, ["rows"] = rows };
+            return new Dictionary<string, object> { ["renamed"] = ok, ["rows"] = rows };
         }
 
         // ---------------------------------------------------------------- tag all
@@ -383,7 +379,6 @@ namespace T3LabRevit.Core
             Document doc = c.Doc;
             if (a.Has("items"))
             {
-                bool preview = a.Bool("dry_run", false);
                 var done = new List<object>();
                 foreach (Args it in a.Objs("items"))
                 {
@@ -391,16 +386,15 @@ namespace T3LabRevit.Core
                     if (!(doc.GetElement(Id.Make(idv)) is TextNote note)) throw new ToolError($"{idv} is not a text note.");
                     string nw = it.Str("text") ?? "";
                     done.Add(new Dictionary<string, object> { ["id"] = idv, ["old"] = (note.Text ?? "").Trim(), ["new"] = nw });
-                    if (!preview) note.Text = nw;
+                    note.Text = nw;
                 }
-                return new Dictionary<string, object> { ["dry_run"] = preview, ["changed"] = preview ? 0 : done.Count, ["rows"] = done };
+                return new Dictionary<string, object> { ["changed"] = done.Count, ["rows"] = done };
             }
             if (!a.Has("find")) throw new ToolError("Give find (find / replace) or items (overwrite whole notes).");
             FilteredElementCollector col = a.Has("view") ? new FilteredElementCollector(doc, Rv.View(doc, a.Str("view"), null).Id) : new FilteredElementCollector(doc);
             string find = a.ReqStr("find"), repl = a.Str("replace") ?? "";
             var opts = a.Bool("case_sensitive", false) ? RegexOptions.None : RegexOptions.IgnoreCase;
             var rx = new Regex(a.Bool("regex", false) ? find : Regex.Escape(find), opts);
-            bool dry = a.Bool("dry_run", false);
             var rows = new List<object>();
             int changed = 0;
             foreach (TextNote t in col.OfClass(typeof(TextNote)).Cast<TextNote>())
@@ -409,9 +403,10 @@ namespace T3LabRevit.Core
                 if (!rx.IsMatch(text)) continue;
                 string nw = rx.Replace(text, repl);
                 if (rows.Count < 100) rows.Add(new Dictionary<string, object> { ["id"] = Id.V(t.Id), ["view"] = doc.GetElement(t.OwnerViewId)?.Name, ["old"] = text.Trim(), ["new"] = nw.Trim() });
-                if (!dry) { t.Text = nw; changed++; }
+                t.Text = nw;
+                changed++;
             }
-            return new Dictionary<string, object> { ["dry_run"] = dry, ["matches"] = rows.Count, ["changed"] = changed, ["rows"] = rows };
+            return new Dictionary<string, object> { ["matches"] = rows.Count, ["changed"] = changed, ["rows"] = rows };
         }
 
         // ---------------------------------------------------------------- line-based

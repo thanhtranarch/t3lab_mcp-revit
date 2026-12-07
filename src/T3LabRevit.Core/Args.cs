@@ -29,6 +29,9 @@ namespace T3LabRevit.Core
 
         public IEnumerable<string> Keys => _d.Keys;
 
+        /// <summary>A copy of the arguments (the argument hash of review before apply).</summary>
+        public Dictionary<string, object> ToDictionary() => new Dictionary<string, object>(_d, StringComparer.OrdinalIgnoreCase);
+
         public bool Has(string key) => _d.TryGetValue(key, out var v) && v != null;
 
         public object Raw(string key) => _d.TryGetValue(key, out var v) ? v : null;

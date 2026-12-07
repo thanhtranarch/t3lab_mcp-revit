@@ -25,7 +25,7 @@ namespace T3LabRevit.Core
                     P("top_level", Str("Top constraint level (instead of height)")),
                     P("base_offset", Num("Base offset in mm")),
                     P("structural", Bool("Structural wall"))),
-                Walls);
+                Walls, preview: true);
 
             Registry.Add("create_floor", "Create a floor or ceiling", ToolKind.Write,
                 "Create a floor (kind=floor, default) or ceiling (kind=ceiling) from a closed boundary of points [[x,y],...] mm on a " +
@@ -36,18 +36,18 @@ namespace T3LabRevit.Core
                     P("type", Str("Floor / ceiling type label or name")),
                     P("level", Str("Level name or id")),
                     P("offset", Num("Height offset from the level in mm"))),
-                FloorOrCeiling);
+                FloorOrCeiling, preview: true);
 
             Registry.Add("create_levels", "Create levels", ToolKind.Write,
                 "Create levels: levels=[{name, elevation}] (elevation mm). plan=true (default) also makes a floor plan for each.",
                 ObjR("levels", P("levels", "{'type':'array','items':{'type':'object','properties':{'name':{'type':'string'},'elevation':{'type':'number'}}},'description':'Levels to create'}"),
                     P("plan", Bool("Create a floor plan per level (default true)"))),
-                Levels);
+                Levels, preview: true);
 
             Registry.Add("create_grids", "Create grids", ToolKind.Write,
                 "Create straight grids: grids=[{name?, start, end}] (mm). Names are kept when free.",
                 ObjR("grids", P("grids", "{'type':'array','items':{'type':'object','properties':{'name':{'type':'string'},'start':{'type':'array'},'end':{'type':'array'}}},'description':'Grids to create'}")),
-                Grids);
+                Grids, preview: true);
 
             Registry.Add("place_family_instance", "Place family instances", ToolKind.Write,
                 "Place instances of a family type at points (mm): furniture, equipment, columns, doors and windows. type = 'Family: Type' " +
@@ -61,7 +61,7 @@ namespace T3LabRevit.Core
                     P("host_id", Int("Host element (wall) for hosted families")),
                     P("rotation", Num("Rotation in degrees about Z")),
                     P("offset", Num("Elevation from level in mm"))),
-                PlaceInstances);
+                PlaceInstances, preview: true);
 
             Registry.Add("create_rooms", "Create rooms", ToolKind.Write,
                 "Place rooms on a level: points=[[x,y],...] mm (one room per point, inside enclosed boundaries) with optional names / " +
@@ -71,7 +71,7 @@ namespace T3LabRevit.Core
                     P("names", Strs("Room names, by point order")),
                     P("numbers", Strs("Room numbers, by point order")),
                     P("all", Bool("Create rooms in all closed regions of the level"))),
-                Rooms);
+                Rooms, preview: true);
 
             Registry.Add("load_family", "Load a family", ToolKind.Write,
                 "Load an .rfa family file into the model (overwrite=true replaces an existing one and its parameter values).",

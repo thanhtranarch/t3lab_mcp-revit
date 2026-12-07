@@ -1,0 +1,109 @@
+# Review before apply (`dry_run` → `preview_token`)
+
+A client (an AI app, or T3Lab Harness) can see exactly what a write would change, show it to the person, and then apply
+exactly that, or nothing. Code: `src/T3LabRevit.Core/Preview.cs` (Revit side), `src/T3LabRevit.Core/PreviewTokens.cs`
+(token store, argument hash, change counter; tested by `tests/preview_test`), `Rpc.Execute`. The bridge passes both
+arguments through unchanged; `tests/mock_revit.py` implements the same contract without Revit.
+
+## Which tools
+
+The write tools registered with `preview: true` (18): `set_parameter`, `create_walls`, `create_floor`, `create_levels`,
+`create_grids`, `place_family_instance`, `create_rooms`, `create_annotation`, `transform_elements`, `delete_elements`,
+`join_geometry`, `split_element`, `rehost_to_level`, `rename_elements`, `tag_all_in_view`, `edit_text_notes`,
+`place_line_based`, `set_element_workset`. Only a write that runs in the call's own transaction can have it.
+
+How a client finds out:
+
+- **Per tool:** the tool's `inputSchema.properties` lists `dry_run` and `preview_token` (tools/list and
+  `bridge/tools_snapshot.json`). This is the source of truth.
+- **Add-in (wire `health`):** `"capabilities": ["dry_run"]` and `"preview": {"token_ttl_s": 900, "tools": [...]}`.
+  An add-in without review before apply (1.0.0) has no `capabilities`.
+- **MCP `initialize` (bridge):** `capabilities.experimental["t3lab/reviewBeforeApply"]` =
+  `{"version": 1, "preview_argument": "dry_run", "apply_argument": "preview_token", "health_capability": "dry_run", ...}`.
+
+Other tools keep what they had: `purge_unused`, `schedule_roundtrip`, `manage_types action=delete` and
+`manage_sheets action=delete` still have their own report-only `dry_run` (no token). `dry_run` or `preview_token` sent to
+any other write tool is refused before anything runs (`dry_run_unsupported`), so a client that meant "preview" never
+changes the model by mistake.
+
+## 1. Preview: the tool's arguments plus `"dry_run": true`
+
+The add-in runs the tool for real, in its own transaction inside a TransactionGroup (so Revit's checks and failure
+processing happen as they would on apply), reads what changed, then rolls the group back. Nothing stays in the model or
+the Undo list. The answer is the tool's own result (what the call would do) plus:
+
+```json
+{
+  "dry_run": true,
+  "tool": "set_parameter",
+  "changes": [
+    {"elementId": 1001, "uniqueId": "…", "category": "Walls", "name": "Basic Wall", "field": "Comments", "before": null, "after": "Checked"},
+    {"elementId": 1002, "uniqueId": "…", "category": "Walls", "name": "Basic Wall", "field": "Unconnected Height", "before": 3000, "after": 3200, "unit": "mm"},
+    {"elementId": 2001, "uniqueId": "…", "category": "Doors", "name": "M_Single", "field": "exists", "before": false, "after": true},
+    {"elementId": 1501, "uniqueId": "…", "category": "Tags", "name": "…", "field": "exists", "before": true, "after": false}
+  ],
+  "changes_total": 4,
+  "warnings": [{"message": "Elements have duplicate Mark values.", "elementIds": [1001, 1002]}],
+  "errors": [{"elementId": 9, "field": "Comments", "message": "no such element"}],
+  "effects": {"created": 1, "modified": 2, "deleted": 1},
+  "can_apply": true,
+  "preview_token": "pv1:<64 hex>",
+  "expires_in_s": 900,
+  "note": "Nothing was changed. …"
+}
+```
+
+- `changes`: one row per element and field. `field` is a parameter name, `Name`, `Text` (text notes), `Location`, or
+  `exists` for a created (`false → true`) or deleted (`true → false`) element, dependents included. Values are in tool
+  units (mm, m², m³, degrees; `unit` says which); ids as names; yes/no as true/false. More than 2000 modified elements:
+  the rest are rows with `field: "modified"` and no values. At most 5000 rows; `changes_total` counts all.
+- Ids of **created** elements are provisional (the apply's answer has the real ones).
+- `errors`: per-element failures the tool reports (the others still change), or one row with `elementId: null` when the
+  whole call would fail or Revit would roll it back. Then `can_apply` is false and `preview_token` is null.
+- `dry_run` wins over `preview_token` when both are sent (the token is then not used up).
+- A preview changes nothing, so it is allowed while the user paused AI changes on the Agent Cursors bar.
+
+## 2. Apply: the same tool, the same arguments, plus `"preview_token"`
+
+The add-in redeems the token and runs the call once, as one Undo step. The answer is the tool's result plus
+`"applied_preview": true`, `changes` (the reviewed rows; created elements with their real ids), `changes_total`,
+`warnings`, `errors` and `effects`.
+
+The token is opaque (`pv1:` + 64 random hex), kept in memory by the add-in, and:
+
+| Bound to / rule | Refused with `reason` |
+|---|---|
+| unknown (never issued, or Revit / the add-in restarted) | `unknown_token` |
+| single use: applied, or refused once | `already_used` |
+| lifetime 15 minutes (`token_ttl_s`) | `expired` |
+| the same tool | `other_tool` |
+| the same model (path, or title while never saved) | `other_document` |
+| the same arguments: SHA-256 of the canonical JSON (keys lower-cased and sorted, nulls, `dry_run`, `preview_token` and `revit_document` left out) | `arguments_changed` |
+| the model did not change since the preview | `model_changed` |
+
+"Changed" is Revit's `DocumentChanged` event (every commit, undo and redo, by the person, another add-in or another AI
+call), plus reload latest / synchronize with central. Closing the model (or Save As to another path) ends its tokens.
+
+A refusal is an error result, and nothing ran:
+
+```json
+{"error_code": "stale_preview", "reason": "model_changed", "message": "'Tower.rvt' changed since the preview of set_parameter. Nothing was changed.",
+ "retryable": true, "nothing_ran": true, "hint": "Call the tool again with dry_run=true, show the new changes, then apply with the new preview_token."}
+```
+
+```json
+{"error_code": "dry_run_unsupported", "message": "send_code_to_revit has no review before apply (dry_run is not one of its arguments). Nothing was run.",
+ "retryable": false, "nothing_ran": true, "hint": "Call it without dry_run / preview_token after the user agreed to the change."}
+```
+
+## 3. Without a token
+
+A call without `dry_run` and `preview_token` runs as before (older clients keep working). The token is how a client
+proves the person saw the change; the add-in does not require it.
+
+## Not verified inside Revit
+
+CI builds every Revit year and runs `tests/preview_test` and `tests/smoke_bridge.py`, none with Revit. NEEDS VERIFICATION
+in Revit: that `DocumentChanged` is raised for the transaction committed inside the TransactionGroup (the change list
+relies on it; `element_ids` named in the call are compared even without it), that the roll back leaves no Undo entry, and
+that the change list of each of the 18 tools reads well.
