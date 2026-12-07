@@ -236,7 +236,7 @@
   {
    "name": "create_view",
    "title": "Create a view",
-   "description": "Create a view: kind=floor_plan, ceiling_plan, structural_plan (level), 3d (isometric), drafting, or duplicate (view + mode plain | detailing | dependent). Optional name, scale and view template.",
+   "description": "Create a view: kind=floor_plan, ceiling_plan, structural_plan (level), 3d (isometric), drafting, duplicate (view + mode plain | detailing | dependent), section (line = start and end mm, or element_id = through the middle of its bounding box; depth_mm far clip, z_range, flip), elevation (interior elevations of a room: room, plan_view, directions; name may hold {DIR}) or callout (view = parent plan, section or elevation; box {min, max} mm or element_id). Optional name, scale, view template and view_type. Never overwrites: a name in use is refused. Returns the new views (id, name, type).",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -248,7 +248,10 @@
        "structural_plan",
        "3d",
        "drafting",
-       "duplicate"
+       "duplicate",
+       "section",
+       "elevation",
+       "callout"
       ],
       "description": "View kind"
      },
@@ -258,7 +261,7 @@
      },
      "view": {
       "type": "string",
-      "description": "duplicate: view to duplicate (default active)"
+      "description": "duplicate: view to duplicate; callout: parent view (default active)"
      },
      "mode": {
       "type": "string",
@@ -271,7 +274,7 @@
      },
      "name": {
       "type": "string",
-      "description": "New view name"
+      "description": "New view name. elevation: a pattern, {DIR} = NORTH, EAST, SOUTH or WEST (default: ROOM NAME - ELEVATION {DIR})"
      },
      "scale": {
       "type": "integer",
@@ -280,6 +283,70 @@
      "template": {
       "type": "string",
       "description": "View template name to apply"
+     },
+     "view_type": {
+      "type": "string",
+      "description": "section, elevation, callout: view family type name (default: the first Section type, an Interior Elevation type, the type of the parent view)"
+     },
+     "line": {
+      "type": "array",
+      "items": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       }
+      },
+      "description": "section: [[x,y], [x,y]] start and end of the section line, mm. The view looks to the left of start to end (flip = the other side)"
+     },
+     "element_id": {
+      "type": "integer",
+      "description": "section: cut through the middle of this element bounding box, along its longer side (or axis); callout: box around the element"
+     },
+     "axis": {
+      "type": "string",
+      "enum": [
+       "x",
+       "y"
+      ],
+      "description": "section with element_id: the section line runs along x or y (default: the longer side of the box)"
+     },
+     "depth_mm": {
+      "type": "number",
+      "description": "section: far clip, mm from the section line (default 5000; with element_id: to the far side of the box + margin)"
+     },
+     "z_range": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "description": "section: [bottom, top] mm of the view (default: lowest level - 1000 to highest level + 4000; with element_id: the box + margin)"
+     },
+     "flip": {
+      "type": "boolean",
+      "description": "section: look to the other side of the line (with element_id the view looks to +y for axis x, to +x for axis y)"
+     },
+     "margin_mm": {
+      "type": "number",
+      "description": "section and callout with element_id, elevation: margin around the element or room box, mm (default 300)"
+     },
+     "room": {
+      "type": "string",
+      "description": "elevation: room number, name or id"
+     },
+     "plan_view": {
+      "type": "string",
+      "description": "elevation: plan view the marker is placed in (default: a floor plan of the room level)"
+     },
+     "directions": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "elevation: which of north, east, south, west (default all four); the side of the room the view looks at, project north up"
+     },
+     "box": {
+      "type": "object",
+      "description": "callout: {min:[x,y,z], max:[x,y,z]} mm, two opposite corners in model coordinates (in the plane of a section or elevation parent)"
      },
      "revit_document": {
       "type": "string",
