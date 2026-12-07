@@ -16,7 +16,7 @@ namespace T3LabRevit.Core
     /// </summary>
     public static class Entry
     {
-        public const string Version = "3.0.0";
+        public const string Version = "1.0.0";
         public const int PortMin = 48910, PortMax = 48918;
 
         internal static MainThread Main { get; private set; }
