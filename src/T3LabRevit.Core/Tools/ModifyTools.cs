@@ -23,13 +23,13 @@ namespace T3LabRevit.Core
                     P("axis_start", Pt("mirror: axis start [x, y] mm")),
                     P("axis_end", Pt("mirror: axis end [x, y] mm")),
                     P("copy", Bool("mirror: keep the originals"))),
-                Transform);
+                Transform, preview: true);
 
             Registry.Add("delete_elements", "Delete elements", ToolKind.Write,
-                "Delete elements (and what depends on them: tags, hosted doors...). dry_run=true only reports what would be deleted. " +
-                "One Undo step.",
-                ObjR("element_ids", Ids, P("dry_run", Bool("Report only, delete nothing"))),
-                Delete, destructive: true);
+                "Delete elements (and what depends on them: tags, hosted doors...). dry_run=true only reports what would be deleted " +
+                "(every element, dependents included, in changes). One Undo step.",
+                ObjR("element_ids", Ids),
+                Delete, destructive: true, preview: true);
         }
 
         static XYZ Center(Document doc, IEnumerable<ElementId> ids)
@@ -112,23 +112,13 @@ namespace T3LabRevit.Core
             if (ids.Count == 0) throw new ToolError("element_ids is empty.");
             List<Element> els = Rv.GetMany(doc, ids);
             var byCategory = els.GroupBy(e => e.Category?.Name ?? "(none)").ToDictionary(g => g.Key, g => (object)g.Count());
-            ICollection<ElementId> deleted;
-            if (a.Bool("dry_run", false))
+            // dry_run is review before apply (Preview.cs): this runs, then the whole call is rolled back
+            ICollection<ElementId> deleted = doc.Delete(ids);
+            return new Dictionary<string, object>
             {
-                using (var st = new SubTransaction(doc))
-                {
-                    st.Start();
-                    deleted = doc.Delete(ids);
-                    st.RollBack();
-                }
-                return new Dictionary<string, object>
-                {
-                    ["dry_run"] = true, ["would_delete"] = deleted.Count, ["requested"] = ids.Count, ["by_category"] = byCategory,
-                    ["dependents"] = Rv.IdList(deleted.Where(d => !ids.Any(i => Id.V(i) == Id.V(d))).Take(100)),
-                };
-            }
-            deleted = doc.Delete(ids);
-            return new Dictionary<string, object> { ["deleted"] = deleted.Count, ["requested"] = ids.Count, ["by_category"] = byCategory };
+                ["deleted"] = deleted.Count, ["requested"] = ids.Count, ["by_category"] = byCategory,
+                ["dependents"] = Rv.IdList(deleted.Where(d => !ids.Any(i => Id.V(i) == Id.V(d))).Take(100)),
+            };
         }
     }
 }

@@ -23,8 +23,9 @@ Rules:
   description (`Json.Schema` turns `'` into `"`): `python scripts/gen_tools_snapshot.py --check` catches it.
 - After adding or changing a tool: `python scripts/gen_tools_snapshot.py` (the bridge lists the snapshot while Revit is closed).
 - Gates (CI runs them all): build every year (Core, Loader, Scripting) with `-warnaserror`, `python -I scripts/gen_tools_snapshot.py --check`,
-  `python -I tests/smoke_bridge.py`, `python -I tests/test_register.py`, `python -I tests/test_settings.py`, `python -I tests/test_create_view_kinds.py`, and the Windows install job. After changing `Conductor.cs`:
-  `dotnet run --project tests/conductor_test` (the queue's ordering, deadline and one-holder rule, no Revit needed).
+  `python -I tests/smoke_bridge.py`, `python -I tests/test_register.py`, `python -I tests/test_settings.py`, `dotnet run --project tests/preview_test`,
+  and the Windows install job. After changing `Conductor.cs`: `dotnet run --project tests/conductor_test` (the queue's ordering,
+  deadline and one-holder rule, no Revit needed).
 - Every tool declares where it can run (`scope:` in `Registry.Add`): `ToolScope.Any` (default: any open model, also one opened
   in the background, pinned with `revit_document`) or `ToolScope.Active` (the UI: selection, the active view, the Python
   engine). Use `c.ActiveView` (null outside the active model) and `c.RequireUi(...)` / `c.SelectedIds()` for a branch that needs
@@ -32,7 +33,12 @@ Rules:
 - The bridge is also a command line (`bridge.py help`: status, tools, help, call, cursors, bar, reload, connect, settings, verify); every
   ribbon action has one. A new action gets a CLI command and, unless it is the user's (Agent Cursors off / Resume, MCP Settings), an MCP tool.
 - Error results an agent acts on are JSON `{error_code, message, retryable, nothing_ran, hint}` (add-in: `revit_busy`,
-  `paused_by_user`, `needs_active_document`; bridge: `tier_denied`, `tool_denied`, `revit_not_running`, `timeout`, `bridge_error`). Keep the codes stable.
+  `paused_by_user`, `needs_active_document`, `stale_preview` (with `reason`), `dry_run_unsupported`; bridge: `tier_denied`,
+  `tool_denied`, `revit_not_running`, `timeout`, `bridge_error`). Keep the codes stable.
+- Review before apply ([docs/review-before-apply.md](docs/review-before-apply.md), `Preview.cs`, `PreviewTokens.cs`): a write
+  tool in the call's own transaction gets `preview: true` in `Registry.Add` (adds `dry_run` + `preview_token` to its schema);
+  its handler never reads `dry_run` itself. The T3Lab Harness stages exactly the tools that list `preview_token`, so adding
+  or removing one is a contract change. After changing `PreviewTokens.cs`: `dotnet run --project tests/preview_test`.
 - Shared with [T3Lab CAD MCP](https://github.com/thanhtranarch/t3lab_mcp-cad), the same file but for the namespace:
   `Core/Conductor.cs`, `Core/T3Style.cs` (bar palettes, action / agent colours, every word on the Agent Cursors bar) and
   `Loader/T3Icons.cs` (ribbon icons, T3 Space Line of t3lab-revit-api). The ribbon (buttons, order, tooltips), the bar

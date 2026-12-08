@@ -7,6 +7,9 @@
    isError passthrough, revit_busy passthrough, result capping, list_revit_instances, the audit log.
 4. The command line (bridge.py tools / help / call / cursors / status / verify): typed flags, --document, exit codes.
 3. --tier=read --deny --agent: tools above the tier are hidden and refused before Revit (tier_denied / tool_denied).
+5. Review before apply through the bridge (docs/review-before-apply.md, the mock does what the add-in does): initialize
+   advertises it, dry_run changes nothing and returns a preview_token, apply by token once, stale_preview after a change in
+   Revit / other arguments / a second use, dry_run_unsupported, the argument hash vector shared with tests/preview_test.
 Uses ports 49910-49912 and a temporary APPDATA so the real cache is not touched.
 """
 
@@ -68,6 +71,9 @@ def main():
     c = Client(env)
     r = c.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "smoke", "version": "0"}})
     check("initialize", r["result"]["serverInfo"]["name"] == "t3lab-revit-mcp" and r["result"]["protocolVersion"] == "2025-06-18", r)
+    preview = ((r["result"]["capabilities"].get("experimental") or {}).get("t3lab/reviewBeforeApply") or {})
+    check("initialize advertises review before apply", preview.get("apply_argument") == "preview_token"
+          and preview.get("health_capability") == "dry_run", r["result"]["capabilities"])
     c.notify("notifications/initialized")
     check("ping", c.request("ping")["result"] == {})
     tools = [t["name"] for t in c.request("tools/list")["result"]["tools"]]
@@ -208,11 +214,88 @@ def main():
         problems = {os.path.basename(x["path"]): x["problem"] for x in json.loads(out)["failed"]}
         check("cli verify: empty and wrong header found -> exit 1", code == 1 and problems.get("c.pdf") == "empty"
               and "does not start like" in problems.get("d.dwg", ""), out)
+
+        review_before_apply(env, cli)
     finally:
         mock.terminate()
 
     print("\n{} failure(s)".format(check.failed))
     sys.exit(1 if check.failed else 0)
+
+
+def review_before_apply(env, cli):
+    sys.path.insert(0, os.path.join(ROOT, "tests"))
+    import mock_revit
+    check("argument hash: shared vector (= tests/preview_test, ArgsHash in PreviewTokens.cs)",
+          mock_revit.args_hash({"element_ids": [1001, 1002], "values": {"Comments": "Checked", "Mark": "A"}, "dry_run": True})
+          == "8d010fd71c02f51297eaaae603596d356888053d4392326e37ed852c862a16d6")
+
+    code, out = cli("status")
+    inst = json.loads(out)["instances"][0] if code == 0 else {}
+    check("health lists the capability dry_run and the preview tools", "dry_run" in (inst.get("capabilities") or [])
+          and "set_parameter" in (inst.get("preview") or {}).get("tools", []), out)
+
+    c = Client(env)
+    c.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "Harness", "version": "1"}})
+    listed = {t["name"]: t for t in c.request("tools/list")["result"]["tools"]}
+    props = listed["set_parameter"]["inputSchema"]["properties"]
+    check("a previewable tool lists dry_run and preview_token", "dry_run" in props and "preview_token" in props, props)
+
+    def call(name, args):
+        r = c.request("tools/call", {"name": name, "arguments": args})["result"]
+        return r, json.loads(r["content"][0]["text"]) if r.get("content") else {}
+
+    def model():
+        return call("get_model", {})[1]
+
+    args = {"element_ids": [1001, 1002], "values": {"Comments": "Checked"}}
+    before = model()
+    r, p = call("set_parameter", dict(args, dry_run=True))
+    token = p.get("preview_token") or ""
+    check("dry run: changes before / after, can_apply, a pv1 token, model unchanged",
+          not r.get("isError") and p.get("dry_run") is True and p.get("can_apply") is True and token.startswith("pv1:") and len(token) == 68
+          and [(x["elementId"], x["field"], x["before"], x["after"]) for x in p["changes"]] == [(1001, "Comments", None, "Checked"), (1002, "Comments", "old", "Checked")]
+          and model() == before, p)
+    r, a = call("set_parameter", dict(args, preview_token=token))
+    check("apply by token: once, applied_preview, the model changed", not r.get("isError") and a.get("applied_preview") is True
+          and model()["elements"]["1002"]["params"]["Comments"] == "Checked", a)
+    r, a = call("set_parameter", dict(args, preview_token=token))
+    check("token is single use: stale_preview already_used, nothing ran", r.get("isError") and a.get("error_code") == "stale_preview"
+          and a.get("reason") == "already_used" and a.get("nothing_ran") is True, a)
+
+    args = {"element_ids": [1002], "values": {"Mark": "Z"}}
+    _, p = call("set_parameter", dict(args, dry_run=True))
+    call("user_edit", {})
+    state = model()
+    r, a = call("set_parameter", dict(args, preview_token=p["preview_token"]))
+    check("the model changed in Revit since the preview: stale_preview model_changed, nothing ran",
+          r.get("isError") and a.get("error_code") == "stale_preview" and a.get("reason") == "model_changed" and model() == state, a)
+
+    _, p = call("set_parameter", dict(args, dry_run=True))
+    r, a = call("set_parameter", {"element_ids": [1001], "values": {"Mark": "Z"}, "preview_token": p["preview_token"]})
+    check("other arguments than the preview: stale_preview arguments_changed", a.get("reason") == "arguments_changed", a)
+
+    _, p = call("set_parameter", dict(args, dry_run=True, revit_document="mock.rvt"))
+    r, a = call("set_parameter", dict(args, values={"MARK": "Z"}, preview_token=p["preview_token"]))
+    check("same arguments (key case, document pin left out of the hash): applied", a.get("applied_preview") is True, a)
+
+    r, p = call("set_parameter", {"element_ids": [1001], "values": {"Locked": 1}, "dry_run": True})
+    check("a change Revit would roll back: can_apply false, no token, errors", p.get("can_apply") is False and p.get("preview_token") is None
+          and any(e["field"] == "Locked" for e in p.get("errors", [])), p)
+
+    r, p = call("delete_elements", {"element_ids": [1001], "dry_run": True})
+    check("delete preview: exists true -> false, effects.deleted", p.get("effects", {}).get("deleted") == 1
+          and p["changes"][0]["field"] == "exists" and "1001" in model()["elements"], p)
+    r, a = call("delete_elements", {"element_ids": [1001], "preview_token": p["preview_token"]})
+    check("delete applied by token", a.get("applied_preview") is True and "1001" not in model()["elements"], a)
+
+    r, a = call("send_code_to_revit", {"code": "x", "dry_run": True})
+    check("dry_run on a write tool without review before apply: dry_run_unsupported, nothing ran",
+          r.get("isError") and a.get("error_code") == "dry_run_unsupported" and a.get("nothing_ran") is True, a)
+    r, a = call("set_parameter", {"element_ids": [1002], "values": {"Comments": "direct"}})
+    check("without dry_run / preview_token a write runs as before (older clients)", not r.get("isError")
+          and model()["elements"]["1002"]["params"]["Comments"] == "direct", a)
+    c.close()
 
 
 if __name__ == "__main__":

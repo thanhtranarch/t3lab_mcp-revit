@@ -28,7 +28,7 @@ namespace T3LabRevit.Core
 
             Registry.Add("set_element_workset", "Move elements to a workset", ToolKind.Write,
                 "Put elements on a workset (by name). Elements must be editable by you (not borrowed by someone else).",
-                ObjR("element_ids,workset", Ids, P("workset", Str("Workset name"))), SetElementWorkset);
+                ObjR("element_ids,workset", Ids, P("workset", Str("Workset name"))), SetElementWorkset, preview: true);
 
             Registry.Add("list_links", "List linked models and CAD", ToolKind.Read,
                 "Revit links (type, path, loaded, instances, pinned) and CAD imports / links (name, view-specific, owner view, pinned).",

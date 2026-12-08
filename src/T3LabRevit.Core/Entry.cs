@@ -135,12 +135,18 @@ namespace T3LabRevit.Core
                         _uic.ViewActivated += OnViewActivated;
                         _uic.ControlledApplication.DocumentClosing += OnDocumentClosing;
                         _uic.ControlledApplication.DocumentChanged += AgentCursors.OnDocumentChanged;
+                        _uic.ControlledApplication.DocumentChanged += Preview.OnDocumentChanged;
+                        _uic.ControlledApplication.DocumentReloadedLatest += OnReloadedLatest;
+                        _uic.ControlledApplication.DocumentSynchronizedWithCentral += OnSynchronized;
                     }
                     else
                     {
                         _uic.ViewActivated -= OnViewActivated;
                         _uic.ControlledApplication.DocumentClosing -= OnDocumentClosing;
                         _uic.ControlledApplication.DocumentChanged -= AgentCursors.OnDocumentChanged;
+                        _uic.ControlledApplication.DocumentChanged -= Preview.OnDocumentChanged;
+                        _uic.ControlledApplication.DocumentReloadedLatest -= OnReloadedLatest;
+                        _uic.ControlledApplication.DocumentSynchronizedWithCentral -= OnSynchronized;
                     }
                 }
                 else if (_uia != null)
@@ -150,12 +156,18 @@ namespace T3LabRevit.Core
                         _uia.ViewActivated += OnViewActivated;
                         _uia.Application.DocumentClosing += OnDocumentClosing;
                         _uia.Application.DocumentChanged += AgentCursors.OnDocumentChanged;
+                        _uia.Application.DocumentChanged += Preview.OnDocumentChanged;
+                        _uia.Application.DocumentReloadedLatest += OnReloadedLatest;
+                        _uia.Application.DocumentSynchronizedWithCentral += OnSynchronized;
                     }
                     else
                     {
                         _uia.ViewActivated -= OnViewActivated;
                         _uia.Application.DocumentClosing -= OnDocumentClosing;
                         _uia.Application.DocumentChanged -= AgentCursors.OnDocumentChanged;
+                        _uia.Application.DocumentChanged -= Preview.OnDocumentChanged;
+                        _uia.Application.DocumentReloadedLatest -= OnReloadedLatest;
+                        _uia.Application.DocumentSynchronizedWithCentral -= OnSynchronized;
                     }
                 }
             }
@@ -186,8 +198,14 @@ namespace T3LabRevit.Core
                 string title = e.Document?.Title;
                 if (string.Equals(ActiveDocument, title, StringComparison.OrdinalIgnoreCase)) ActiveDocument = "";
                 AgentCursors.ForgetDocument(title);
+                Preview.OnClosing(e.Document);
             }
             catch (Exception) { /* never fail a close */ }
         }
+
+        /// <summary>Other people's changes came in (workshared model): previews made before are stale.</summary>
+        static void OnReloadedLatest(object sender, DocumentReloadedLatestEventArgs e) => Preview.OnReloaded(e.Document);
+
+        static void OnSynchronized(object sender, DocumentSynchronizedWithCentralEventArgs e) => Preview.OnReloaded(e.Document);
     }
 }

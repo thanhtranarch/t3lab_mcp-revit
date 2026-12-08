@@ -33,6 +33,8 @@ namespace T3LabRevit.Core
         public Document Doc;
         /// <summary>Revit warnings dismissed during the call's transaction (reported back to the AI).</summary>
         public readonly List<string> Warnings = new List<string>();
+        /// <summary>The same warnings with the elements Revit names in each (the change list of a dry run shows them).</summary>
+        public readonly List<KeyValuePair<string, List<long>>> WarningItems = new List<KeyValuePair<string, List<long>>>();
 
         /// <summary>The model's active view, or null in a model that is not the active one (tools then need a view argument).</summary>
         public View ActiveView => UiDoc?.ActiveView;
@@ -66,6 +68,11 @@ namespace T3LabRevit.Core
         /// <summary>A Read tool that can also write a file (CSV, image): not advertised as read-only.</summary>
         public bool WritesFiles;
         public ToolScope Scope;
+        /// <summary>
+        /// Review before apply (Preview.cs, docs/review-before-apply.md): dry_run=true runs the call and rolls it back, returning
+        /// the change list and a preview_token; preview_token=... applies exactly that preview, refused when the model changed.
+        /// </summary>
+        public bool Preview;
     }
 
     /// <summary>Tool result rendered as an MCP image block plus a JSON text block.</summary>
@@ -111,7 +118,7 @@ namespace T3LabRevit.Core
 
         public static void Add(string name, string title, ToolKind kind, string description, string schema, ToolHandler handler,
             bool needsDocument = true, bool tx = true, bool destructive = false, bool background = false, bool writesFiles = false,
-            ToolScope scope = ToolScope.Any)
+            ToolScope scope = ToolScope.Any, bool preview = false)
         {
             if (!_tools.ContainsKey(name)) Order.Add(name);
             _tools[name] = new ToolDef
@@ -128,6 +135,8 @@ namespace T3LabRevit.Core
                 Background = background,
                 WritesFiles = writesFiles,
                 Scope = scope,
+                // only a write that runs in the call's own transaction can be previewed (rolled back) and applied by token
+                Preview = preview && kind == ToolKind.Write && tx,
             };
         }
 
@@ -150,7 +159,7 @@ namespace T3LabRevit.Core
                 ["name"] = t.Name,
                 ["title"] = t.Title,
                 ["description"] = t.Description,
-                ["inputSchema"] = TakesPin(t) ? WithPin(t.Schema) : t.Schema,
+                ["inputSchema"] = Advertised(t),
                 ["annotations"] = new Dictionary<string, object>
                 {
                     ["title"] = t.Title,
@@ -162,13 +171,37 @@ namespace T3LabRevit.Core
             return new Dictionary<string, object> { ["tools"] = tools };
         }
 
-        /// <summary>A copy of the schema with the revit_document property (the stored schema is shared, never changed).</summary>
-        static Dictionary<string, object> WithPin(Dictionary<string, object> schema)
+        /// <summary>The arguments of review before apply, added to every tool with Preview (scripts/gen_tools_snapshot.py adds the same).</summary>
+        public const string DryRunArg = "dry_run";
+        public const string PreviewTokenArg = "preview_token";
+
+        const string DryRunDescription =
+            "Preview only: run every check, change nothing (rolled back) and return changes [{elementId, uniqueId, category, name, field, " +
+            "before, after}], warnings, errors and a preview_token";
+
+        const string PreviewTokenDescription =
+            "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, " +
+            "nothing changed) when the model changed since the preview";
+
+        /// <summary>The tools that take dry_run + preview_token (health lists them; the Harness stages exactly these).</summary>
+        public static IEnumerable<string> PreviewTools => All.Where(t => t.Preview).Select(t => t.Name);
+
+        /// <summary>
+        /// The schema as tools/list shows it: plus revit_document for Any tools, plus dry_run / preview_token for Preview tools.
+        /// A copy: the stored schema is shared, never changed.
+        /// </summary>
+        static Dictionary<string, object> Advertised(ToolDef t)
         {
-            var copy = new Dictionary<string, object>(schema);
-            var props = schema.TryGetValue("properties", out object p) && p is Dictionary<string, object> d
+            if (!TakesPin(t) && !t.Preview) return t.Schema;
+            var copy = new Dictionary<string, object>(t.Schema);
+            var props = t.Schema.TryGetValue("properties", out object p) && p is Dictionary<string, object> d
                 ? new Dictionary<string, object>(d) : new Dictionary<string, object>();
-            props[DocumentPin] = new Dictionary<string, object> { ["type"] = "string", ["description"] = PinDescription };
+            if (t.Preview)
+            {
+                props[DryRunArg] = new Dictionary<string, object> { ["type"] = "boolean", ["description"] = DryRunDescription };
+                props[PreviewTokenArg] = new Dictionary<string, object> { ["type"] = "string", ["description"] = PreviewTokenDescription };
+            }
+            if (TakesPin(t)) props[DocumentPin] = new Dictionary<string, object> { ["type"] = "string", ["description"] = PinDescription };
             copy["properties"] = props;
             return copy;
         }

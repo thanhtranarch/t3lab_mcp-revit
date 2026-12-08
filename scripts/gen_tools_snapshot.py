@@ -261,7 +261,12 @@ def tools():
             named = dict(a for a in args if isinstance(a, tuple))
             name, title, kind, description, schema = positional[:5]
             input_schema = json.loads(schema.replace("'", '"'))
-            # = Registry.TakesPin / WithPin: tools that work in any open model advertise the document pin
+            # = Registry.Add / Advertised: review before apply (a write in the call's own transaction) adds dry_run + preview_token
+            if named.get("preview", False) is True and kind == "ToolKind.Write" and named.get("tx", True) is not False:
+                props = input_schema.setdefault("properties", {})
+                props[names["DryRunArg"]] = {"type": "boolean", "description": names["DryRunDescription"]}
+                props[names["PreviewTokenArg"]] = {"type": "string", "description": names["PreviewTokenDescription"]}
+            # = Registry.TakesPin: tools that work in any open model advertise the document pin
             if named.get("needsDocument", True) is not False and named.get("scope", "ToolScope.Any") == "ToolScope.Any":
                 input_schema.setdefault("properties", {})[names["DocumentPin"]] = {"type": "string", "description": names["PinDescription"]}
             result.append({

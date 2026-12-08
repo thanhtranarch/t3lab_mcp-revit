@@ -30,6 +30,8 @@ jobs:
           done
       - name: Fair call queue test (Conductor.cs, no host needed)
         run: dotnet run --project tests/conductor_test -nologo
+      - name: Review before apply test (PreviewTokens.cs, no host needed)
+        run: dotnet run --project tests/preview_test -nologo
       - name: Tool scopes (which tools may run in a document that is not the active one)
         run: python3 -I scripts/check_tool_scopes.py
       - name: Tools snapshot matches the source

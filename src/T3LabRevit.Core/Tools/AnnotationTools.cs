@@ -23,7 +23,7 @@ namespace T3LabRevit.Core
                     P("text_type", Str("Text note type name")),
                     P("line_style", Str("Line style name, e.g. Thin Lines")),
                     P("leader", Bool("tag: add a leader"))),
-                Create);
+                Create, preview: true);
         }
 
         static object Create(ToolContext c, Args a)
