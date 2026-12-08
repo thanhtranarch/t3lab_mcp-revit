@@ -217,11 +217,20 @@ def constants(files):
     decl = re.compile(r"\b(?:const\s+string|static\s+readonly\s+string\[\])\s+([A-Za-z_]\w*)\s*=")
     for text in files.values():
         for m in decl.finditer(text):
-            toks = statement_tokens(text, m.end())
-            value = Parser(toks, names).expr()
-            if m.group(1) in names and names[m.group(1)] != value:
-                raise SystemExit("constant {} is defined twice with different values".format(m.group(1)))
-            names[m.group(1)] = value
+            parser = Parser(statement_tokens(text, m.end()), names)
+            name = m.group(1)
+            while True:  # every declarator: const string A = "a", B = "b";
+                value = parser.expr()
+                if name in names and names[name] != value:
+                    raise SystemExit("constant {} is defined twice with different values".format(name))
+                names[name] = value
+                if parser.peek()[1] != ",":
+                    break
+                parser.take(",")
+                kind, name, _ = parser.take()
+                if kind != "id":
+                    raise SyntaxError("expected a constant name after ',', got {!r}".format(name))
+                parser.take("=")
     return names
 
 
@@ -244,6 +253,9 @@ def tools():
         for m in re.finditer(r"\bRegistry\.Add\(", src):
             toks = statement_tokens(src, m.end(), depth=1)
             parser = Parser(toks, names)
+            first = parser.peek()
+            if first[0] == "id" and first[1] not in names:
+                raise SystemExit("{}: tool name {} is not a const string the script can resolve".format(cls, first[1]))
             args = parser.args()
             positional = [a for a in args if not isinstance(a, tuple)]
             named = dict(a for a in args if isinstance(a, tuple))
