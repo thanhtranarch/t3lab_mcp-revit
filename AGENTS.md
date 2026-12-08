@@ -23,7 +23,7 @@ Rules:
   description (`Json.Schema` turns `'` into `"`): `python scripts/gen_tools_snapshot.py --check` catches it.
 - After adding or changing a tool: `python scripts/gen_tools_snapshot.py` (the bridge lists the snapshot while Revit is closed).
 - Gates (CI runs them all): build every year (Core, Loader, Scripting) with `-warnaserror`, `python -I scripts/gen_tools_snapshot.py --check`,
-  `python -I tests/smoke_bridge.py`, `python -I tests/test_register.py`, `python -I tests/test_settings.py`, and the Windows install job. After changing `Conductor.cs`:
+  `python -I tests/smoke_bridge.py`, `python -I tests/test_register.py`, `python -I tests/test_settings.py`, `python -I tests/test_create_view_kinds.py`, and the Windows install job. After changing `Conductor.cs`:
   `dotnet run --project tests/conductor_test` (the queue's ordering, deadline and one-holder rule, no Revit needed).
 - Every tool declares where it can run (`scope:` in `Registry.Add`): `ToolScope.Any` (default: any open model, also one opened
   in the background, pinned with `revit_document`) or `ToolScope.Active` (the UI: selection, the active view, the Python
