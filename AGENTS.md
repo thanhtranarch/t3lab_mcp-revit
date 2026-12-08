@@ -41,5 +41,5 @@ Rules:
 - Runs side by side with T3Lab (pyRevit, t3lab-revit-api) in the same Revit: keep our server name `t3lab-revit-mcp`, ports
   48910-48918, `%APPDATA%\T3LabRevit`, env vars `T3LABREVIT_*` (theirs: `t3lab-revit`, 48884-48894, `T3LabAI`, `T3LAB_*`).
   Connect AI never touches another server's entry. An `AssemblyResolve` handler answers only for our own DLLs
-  (`CodeTools.ResolveOwn`): the AppDomain is shared with pyRevit's IronPython 2.7 / pythonnet and Dynamo. README "Chạy cùng T3Lab".
+  (`CodeTools.ResolveOwn`): the AppDomain is shared with pyRevit's IronPython 2.7 / pythonnet and Dynamo. README "Running beside other T3Lab tools".
 - Nothing here is verified inside Revit by CI. Say "NEEDS VERIFICATION in Revit" for behaviour you could not run.
