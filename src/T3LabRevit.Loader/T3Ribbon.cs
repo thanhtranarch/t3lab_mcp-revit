@@ -7,7 +7,7 @@ namespace T3LabRevit.Loader
     /// <summary>
     /// Panel "T3Lab MCP" on Revit's own Add-Ins tab (owner's request, 2026-11-27: no tab of our own). Same buttons, order,
     /// names, icons (T3Icons) and tooltips as T3Lab CAD MCP's panel on AutoCAD's Add-ins tab:
-    /// [Start / Stop] [Agent Cursors] [Connect AI] [Status | Reload].
+    /// [Start / Stop] [Agent Cursors] [Connect AI] [Status | Settings | Reload].
     /// </summary>
     internal static class T3Ribbon
     {
@@ -35,14 +35,15 @@ namespace T3LabRevit.Loader
 
             PushButtonData status = Button(dll, "t3mcp_status", "Status", typeof(StatusCommand), "status",
                 "Server status: port, tools, calls, the call queue, Agent Cursors and the log folder.");
+            PushButtonData settings = Button(dll, "t3mcp_settings", "Settings", typeof(SettingsCommand), "settings",
+                $"MCP Settings: connect AI apps and choose what they may do in this {Host} (read only, change, or everything), " +
+                $"blocked tools, the wait for a turn, the audit log and the start with {Host}.");
             PushButtonData reload = Button(dll, "t3mcp_reload", "Reload", typeof(ReloadCommand), "reload",
                 $"Load T3LabRevit.Core.dll again after an update, without restarting {Host}.");
-            IList<RibbonItem> stacked = panel.AddStackedItems(status, reload);
-            if (stacked != null && stacked.Count == 2)
-            {
-                if (stacked[0] is PushButton s) Buttons.Add(new KeyValuePair<PushButton, string>(s, "status"));
-                if (stacked[1] is PushButton r) Buttons.Add(new KeyValuePair<PushButton, string>(r, "reload"));
-            }
+            IList<RibbonItem> stacked = panel.AddStackedItems(status, settings, reload);
+            if (stacked != null)
+                foreach (RibbonItem item in stacked)
+                    if (item is PushButton b && IconOf.TryGetValue(b.Name, out string icon)) Buttons.Add(new KeyValuePair<PushButton, string>(b, icon));
             WatchTheme(app);
         }
 
