@@ -23,23 +23,23 @@ Rules:
   description (`Json.Schema` turns `'` into `"`): `python scripts/gen_tools_snapshot.py --check` catches it.
 - After adding or changing a tool: `python scripts/gen_tools_snapshot.py` (the bridge lists the snapshot while Revit is closed).
 - Gates (CI runs them all): build every year (Core, Loader, Scripting) with `-warnaserror`, `python -I scripts/gen_tools_snapshot.py --check`,
-  `python -I tests/smoke_bridge.py`, `python -I tests/test_register.py`, `python -I tests/test_create_view_kinds.py`, and the Windows install job. After changing `Conductor.cs`:
+  `python -I tests/smoke_bridge.py`, `python -I tests/test_register.py`, `python -I tests/test_settings.py`, `python -I tests/test_create_view_kinds.py`, and the Windows install job. After changing `Conductor.cs`:
   `dotnet run --project tests/conductor_test` (the queue's ordering, deadline and one-holder rule, no Revit needed).
 - Every tool declares where it can run (`scope:` in `Registry.Add`): `ToolScope.Any` (default: any open model, also one opened
   in the background, pinned with `revit_document`) or `ToolScope.Active` (the UI: selection, the active view, the Python
   engine). Use `c.ActiveView` (null outside the active model) and `c.RequireUi(...)` / `c.SelectedIds()` for a branch that needs
   the UI, never `c.UiDoc` in an Any tool: `python -I scripts/check_tool_scopes.py` (CI) proves it.
-- The bridge is also a command line (`bridge.py help`: status, tools, help, call, cursors, reload, connect, verify); every ribbon
-  action has one. A new action gets a CLI command and, unless it is the user's (Agent Cursors off / Resume), an MCP tool.
+- The bridge is also a command line (`bridge.py help`: status, tools, help, call, cursors, bar, reload, connect, settings, verify); every
+  ribbon action has one. A new action gets a CLI command and, unless it is the user's (Agent Cursors off / Resume, MCP Settings), an MCP tool.
 - Error results an agent acts on are JSON `{error_code, message, retryable, nothing_ran, hint}` (add-in: `revit_busy`,
   `paused_by_user`, `needs_active_document`; bridge: `tier_denied`, `tool_denied`, `revit_not_running`, `timeout`, `bridge_error`). Keep the codes stable.
 - Shared with [T3Lab CAD MCP](https://github.com/thanhtranarch/t3lab_mcp-cad), the same file but for the namespace:
   `Core/Conductor.cs`, `Core/T3Style.cs` (bar palettes, action / agent colours, every word on the Agent Cursors bar) and
   `Loader/T3Icons.cs` (ribbon icons, T3 Space Line of t3lab-revit-api). The ribbon (buttons, order, tooltips), the bar
   layout and the Status lines match too. Change both repos together.
-- Shared by all five T3Lab MCPs (Revit, CAD, SketchUp, Archicad, Tekla; change them together, see `docs/agent-cursors-ui.md`): the `# activity (T3Lab Agent Bar)` block in the bridge (only `HOST` differs), `bridge/t3lab_agent_bar.py`, the bar rows in `T3Style` (FeedSize / FeedShown / FilesMax / FilesShown) and the version (1.0.0 for every T3Lab MCP).
+- Shared by all five T3Lab MCPs (Revit, CAD, SketchUp, Archicad, Tekla; change them together, see `docs/agent-cursors-ui.md`): the `# activity (T3Lab Agent Bar)` block in the bridge (only `HOST` differs), `bridge/t3lab_agent_bar.py`, `bridge/t3lab_mcp_settings.py` + `tests/test_settings.py`, the bar rows in `T3Style` (FeedSize / FeedShown / FilesMax / FilesShown) and the version (1.0.0 for every T3Lab MCP).
 - Runs side by side with T3Lab (pyRevit, t3lab-revit-api) in the same Revit: keep our server name `t3lab-revit-mcp`, ports
   48910-48918, `%APPDATA%\T3LabRevit`, env vars `T3LABREVIT_*` (theirs: `t3lab-revit`, 48884-48894, `T3LabAI`, `T3LAB_*`).
   Connect AI never touches another server's entry. An `AssemblyResolve` handler answers only for our own DLLs
-  (`CodeTools.ResolveOwn`): the AppDomain is shared with pyRevit's IronPython 2.7 / pythonnet and Dynamo. README "Chạy cùng T3Lab".
+  (`CodeTools.ResolveOwn`): the AppDomain is shared with pyRevit's IronPython 2.7 / pythonnet and Dynamo. README "Running beside other T3Lab tools".
 - Nothing here is verified inside Revit by CI. Say "NEEDS VERIFICATION in Revit" for behaviour you could not run.

@@ -66,7 +66,7 @@
    }
   },
   {
-   "name": "ControlTool",
+   "name": "agent_cursors",
    "title": "Agent Cursors",
    "description": "The T3Lab Agent Cursors bar that shows the user what AI apps do in Revit. action=status (default): on or off, paused, options and each agent with its state. on: turn it on and show the bar. pause: refuse changes from every AI app until the user presses Resume. Only the user turns it off or resumes, on the bar or the ribbon.",
    "inputSchema": {
