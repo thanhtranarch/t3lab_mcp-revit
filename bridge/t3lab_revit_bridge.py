@@ -92,6 +92,12 @@ PREVIEW_INFO = {"version": 1, "preview_argument": "dry_run", "apply_argument": "
 DELETE_GUARD_CAPABILITY = "t3lab/deleteGuard"
 DELETE_GUARD_INFO = {"version": 1, "allow_argument": "allow_delete", "health_capability": "delete_guard",
                      "tools": "every write tool (inputSchema lists allow_delete)", "refusal": "delete_needs_consent"}
+# After every write (docs/review-before-apply.md, "After every write"): a direct write answers model_changes {effects,
+# changes, changes_total, deleted_other, verify}; an apply by preview_token answers verify next to its changes. verify is
+# {checked, matched, mismatched [{id, uniqueId, field, expected, actual}], outcome: verified | partial | not_checked}.
+WRITE_VERIFY_CAPABILITY = "t3lab/writeVerify"
+WRITE_VERIFY_INFO = {"version": 1, "health_capability": "write_verify", "direct_write_key": "model_changes",
+                     "verify_key": "verify", "outcomes": ["verified", "partial", "not_checked"]}
 
 INSTRUCTIONS = (
     "T3Lab Revit tools act on the live Revit session: the model the user has open. Start with get_revit_context. "
@@ -110,6 +116,11 @@ INSTRUCTIONS = (
     "Delete guard: a write that would also delete elements it does not name (doors with their wall, instances with their "
     "type, a doc.Delete in code) is rolled back and answers delete_needs_consent with deleted_total, by_category and the "
     "elements; tell the user, and only if they agree call again with allow_delete=true. Never send allow_delete otherwise. "
+    "After every write: a write answers model_changes (effects created / modified / deleted, deleted_other, changes, "
+    "verify) and an apply by token answers verify. verify reads the model back after Revit committed: outcome verified = "
+    "every value landed; partial = Revit changed or dropped something (mismatched lists element, field, expected, actual: "
+    "a join, a constraint, a pinned or grouped element); not_checked = nothing to compare (send_code_to_revit). Say a write "
+    "is done only when verify is verified, or say plainly what did not land. "
     "Model management: worksets, links, groups, materials, revisions, view templates and "
     "filters, project parameters, transfer_elements, schedule_roundtrip. Files: manage_document, export_documents (PDF, DWG, IFC). "
     "No tool for the job: send_code_to_revit (IronPython 3.4, Python 3 syntax, full Revit API, one transaction by default). "
@@ -700,7 +711,8 @@ def handle(message, pool):
         reply(request_id, {
             "protocolVersion": version,
             "capabilities": {"tools": {"listChanged": True},
-                             "experimental": {PREVIEW_CAPABILITY: PREVIEW_INFO, DELETE_GUARD_CAPABILITY: DELETE_GUARD_INFO}},
+                             "experimental": {PREVIEW_CAPABILITY: PREVIEW_INFO, DELETE_GUARD_CAPABILITY: DELETE_GUARD_INFO,
+                                              WRITE_VERIFY_CAPABILITY: WRITE_VERIFY_INFO}},
             "serverInfo": {"name": SERVER_NAME, "title": "T3Lab Revit", "version": BRIDGE_VERSION},
             "instructions": INSTRUCTIONS,
         })

@@ -65,7 +65,7 @@ namespace T3LabRevit.Core
             ["queue"] = QueueStatus(),
             // optional features: "dry_run" = review before apply on the tools listed here (docs/review-before-apply.md)
             // "delete_guard" = a write never deletes what it does not name without allow_delete (docs/delete-guard.md)
-            ["capabilities"] = new List<object> { Preview.Capability, "delete_guard" },
+            ["capabilities"] = new List<object> { Preview.Capability, "delete_guard", Preview.VerifyCapability },
             ["preview"] = new Dictionary<string, object>
             {
                 ["token_ttl_s"] = (int)Preview.Tokens.Ttl.TotalSeconds,
@@ -330,12 +330,13 @@ namespace T3LabRevit.Core
                     string hash = ArgsHash.Of(args.ToDictionary());
                     result = DeleteGuard.Run(ctx, def, def.Title, allowDelete, false, () => Preview.Apply(ctx, def, args, token, hash));
                 }
-                else result = DeleteGuard.Run(ctx, def, def.Title, allowDelete, true, () => InTransaction(ctx, def.Title, () => def.Handler(ctx, args)));
+                // after every write: what changed, and whether it landed (Preview.Record)
+                else result = DeleteGuard.Run(ctx, def, def.Title, allowDelete, true, () => Preview.Record(ctx, def, args, false));
             }
             else if (def.Kind == ToolKind.Write && doc != null && !doc.IsReadOnly)
             {
                 // a write with its own transactions (send_code_to_revit): guarded as a whole; its code never runs twice
-                result = DeleteGuard.Run(ctx, def, args.Str("purpose") ?? def.Title, allowDelete, false, () => def.Handler(ctx, args));
+                result = DeleteGuard.Run(ctx, def, args.Str("purpose") ?? def.Title, allowDelete, false, () => Preview.Record(ctx, def, args, true));
             }
             else
             {

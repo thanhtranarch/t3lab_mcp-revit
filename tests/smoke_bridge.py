@@ -78,6 +78,9 @@ def main():
     check("initialize advertises review before apply", preview.get("apply_argument") == "preview_token"
           and preview.get("health_capability") == "dry_run", r["result"]["capabilities"])
     guard = ((r["result"]["capabilities"].get("experimental") or {}).get("t3lab/deleteGuard") or {})
+    verify_info = ((r["result"]["capabilities"].get("experimental") or {}).get("t3lab/writeVerify") or {})
+    check("initialize advertises the read-back after every write", verify_info.get("health_capability") == "write_verify"
+          and verify_info.get("direct_write_key") == "model_changes", r["result"]["capabilities"])
     check("initialize advertises the delete guard", guard.get("allow_argument") == "allow_delete"
           and guard.get("refusal") == "delete_needs_consent", r["result"]["capabilities"])
     c.notify("notifications/initialized")
@@ -301,6 +304,20 @@ def review_before_apply(env, cli):
     r, a = call("set_parameter", {"element_ids": [1002], "values": {"Comments": "direct"}})
     check("without dry_run / preview_token a write runs as before (older clients)", not r.get("isError")
           and model()["elements"]["1002"]["params"]["Comments"] == "direct", a)
+    mc = a.get("model_changes") or {}
+    check("a direct write answers model_changes: effects, the changed value, verify verified",
+          mc.get("effects") == {"created": 0, "modified": 1, "deleted": 0} and mc.get("deleted_other") == 0
+          and [(x["elementId"], x["field"], x["before"], x["after"]) for x in mc.get("changes", [])] == [(1002, "Comments", "edited in Revit", "direct")]
+          and mc.get("verify", {}).get("outcome") == "verified" and mc["verify"].get("checked") == 1, a)
+    r, a = call("set_parameter", {"element_ids": [1002], "values": {"Length": 4000}})
+    v = (a.get("model_changes") or {}).get("verify") or {}
+    check("a value Revit put back at the commit (joined wall): verify partial, with expected and actual",
+          not r.get("isError") and v.get("outcome") == "partial" and v.get("matched") == 0
+          and v.get("mismatched") == [{"id": "1002", "uniqueId": "u-1002", "field": "Length", "expected": 4000, "actual": None}], a)
+    _, p = call("set_parameter", {"element_ids": [1002], "values": {"Mark": "W2b"}, "dry_run": True})
+    r, a = call("set_parameter", {"element_ids": [1002], "values": {"Mark": "W2b"}, "preview_token": p["preview_token"]})
+    check("an apply by token reads back what was reviewed: verify verified", a.get("verify", {}).get("outcome") == "verified"
+          and a["verify"].get("checked") == 1, a)
 
     # 6 delete guard: door 1003 is hosted in wall 1002
     check("every write tool lists allow_delete", "allow_delete" in listed["delete_elements"]["inputSchema"]["properties"], listed["delete_elements"])
