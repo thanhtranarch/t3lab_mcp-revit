@@ -34,8 +34,10 @@ namespace T3LabRevit.Core
         /// <summary>One deleted element as a refusal lists it.</summary>
         public sealed class Item
         {
-            public long Id;
-            public string UniqueId, Category, Name;
+            public long Id { get; set; }
+            public string UniqueId { get; set; }
+            public string Category { get; set; }
+            public string Name { get; set; }
         }
 
         /// <summary>The refusal's details: deleted_total, by_category (most first) and the first elements.</summary>

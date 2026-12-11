@@ -107,7 +107,7 @@ static class Test
         Check(DeleteConsent.Unasked(new long[] { 5, 4 }, null, null, false).SequenceEqual(new long[] { 4, 5 }), "no names, no preview: all hidden, sorted");
         var items = new List<DeleteConsent.Item>
         {
-            new DeleteConsent.Item { Id = 1, Category = "Doors", Name = "D1" },
+            new DeleteConsent.Item { Id = 1, UniqueId = "u-1", Category = "Doors", Name = "D1" },
             new DeleteConsent.Item { Id = 2, Category = "Doors", Name = "D2" },
             new DeleteConsent.Item { Id = 3, Category = "Windows", Name = "W1" },
             new DeleteConsent.Item { Id = 4, Category = null, Name = null },
@@ -117,6 +117,7 @@ static class Test
         Check((int)details["deleted_total"] == 4 && cats.Count == 3 && (string)((Dictionary<string, object>)cats[0])["category"] == "Doors"
             && (int)((Dictionary<string, object>)cats[0])["count"] == 2, "details: total, categories most first");
         Check(((List<object>)details["deleted"]).Count == 4, "details: the elements");
+        Check((string)((Dictionary<string, object>)((List<object>)details["deleted"])[0])["uniqueId"] == "u-1", "details: each element keeps its uniqueId");
         Check(DeleteConsent.Summary(items) == "4 elements (2 Doors, 1 (no category), 1 Windows)", "summary line: " + DeleteConsent.Summary(items));
         var many = new List<DeleteConsent.Item>();
         for (int i = 0; i < 250; i++) many.Add(new DeleteConsent.Item { Id = i, Category = "Walls" });
