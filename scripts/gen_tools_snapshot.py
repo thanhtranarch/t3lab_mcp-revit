@@ -261,8 +261,8 @@ def tools():
             named = dict(a for a in args if isinstance(a, tuple))
             name, title, kind, description, schema = positional[:5]
             input_schema = json.loads(schema.replace("'", '"'))
-            # = Registry.Add / Advertised: review before apply (a write in the call's own transaction) adds dry_run + preview_token
-            if named.get("preview", False) is True and kind == "ToolKind.Write" and named.get("tx", True) is not False:
+            # = Registry.Add / Advertised: review before apply (any write registered with preview: true) adds dry_run + preview_token
+            if named.get("preview", False) is True and kind == "ToolKind.Write":
                 props = input_schema.setdefault("properties", {})
                 props[names["DryRunArg"]] = {"type": "boolean", "description": names["DryRunDescription"]}
                 props[names["PreviewTokenArg"]] = {"type": "string", "description": names["PreviewTokenDescription"]}

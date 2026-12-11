@@ -7,10 +7,11 @@ arguments through unchanged; `tests/mock_revit.py` implements the same contract 
 
 ## Which tools
 
-The write tools registered with `preview: true` (18): `set_parameter`, `create_walls`, `create_floor`, `create_levels`,
+The write tools registered with `preview: true` (19): `set_parameter`, `create_walls`, `create_floor`, `create_levels`,
 `create_grids`, `place_family_instance`, `create_rooms`, `create_annotation`, `transform_elements`, `delete_elements`,
 `join_geometry`, `split_element`, `rehost_to_level`, `rename_elements`, `tag_all_in_view`, `edit_text_notes`,
-`place_line_based`, `set_element_workset`. Only a write that runs in the call's own transaction can have it.
+`place_line_based`, `set_element_workset`, `send_code_to_revit`. A write can have it when it runs in the call's own
+transaction, or opens exactly one itself (`send_code_to_revit`, see [Python code](#python-code-send_code_to_revit)).
 
 How a client finds out:
 
@@ -93,7 +94,7 @@ A refusal is an error result, and nothing ran:
 ```
 
 ```json
-{"error_code": "dry_run_unsupported", "message": "send_code_to_revit has no review before apply (dry_run is not one of its arguments). Nothing was run.",
+{"error_code": "dry_run_unsupported", "message": "manage_worksets has no review before apply (dry_run is not one of its arguments). Nothing was run.",
  "retryable": false, "nothing_ran": true, "hint": "Call it without dry_run / preview_token after the user agreed to the change."}
 ```
 
@@ -130,7 +131,7 @@ advertises `capabilities.experimental["t3lab/writeVerify"]`.
 |---|---|
 | apply by token | every reviewed value (`after` of each row; `exists false` for each delete) |
 | without a token | the values the call changed on the named elements, read just before the commit (after a regeneration); the elements its result names in `element_ids` still exist, at the same `Location` |
-| `send_code_to_revit` | nothing (`not_checked`): its code opens its own transactions |
+| `send_code_to_revit` without a token | nothing (`not_checked`): there is no list of what the code meant to change. Dry-run it first, and the apply by token reads back what was reviewed |
 
 ```json
 {"checked": 3, "matched": 2, "outcome": "partial",
@@ -163,11 +164,51 @@ items per call. Created elements cannot be read back this way (their preview ids
 A dry run lists every element the call deletes, dependents included (`exists true → false`). Applying its token deletes
 those and nothing else: anything more is refused by the delete guard ([delete-guard.md](delete-guard.md)).
 
+## Python code (`send_code_to_revit`)
+
+`send_code_to_revit` runs code nobody has reviewed line by line, so it gets two things the other tools do not need.
+
+**A static check before Revit runs it** (`src/T3LabRevit.Core/ScriptCheck.cs`, tested by `tests/preview_test`). The add-in
+reads the code as text, after taking out comments (and, for names, the text inside strings), and refuses it before the call
+is queued:
+
+| `reason` | When | What to do |
+|---|---|---|
+| `own_transaction` | the code opens a `Transaction`, `SubTransaction` or `TransactionGroup` | remove it: with `transaction=true` the code already runs inside one (one Undo step, the delete guard, the dry run's roll back) |
+| `network` | it imports `socket`, `urllib`, `http`, `requests`, `ssl`, `ftplib`, `smtplib`, `asyncio`, `websocket` (and the like), or uses `System.Net` (`WebClient`, `HttpClient`, `TcpClient` …) | fetch outside Revit and put what is needed in the code |
+| `dynamic_code` | `exec`, `eval`, `compile`, `__import__` or `importlib` | write the code out plainly (these would hide the rest from the check) |
+| `delete_undeclared` | `.Delete(` while the call does not say `risk: "destructive"` | say `risk: "destructive"`, dry-run, and let the person review the deletes |
+
+```json
+{"error_code": "script_refused", "reason": "network", "line": 3,
+ "message": "send_code_to_revit refused this code: it imports socket, a network module (line 3). Nothing was run.",
+ "retryable": false, "nothing_ran": true, "hint": "Code in Revit does not reach the network. Fetch what you need outside Revit and pass it in the code."}
+```
+
+`risk` is `write` (default) or `destructive`. Saying `destructive` does not let a delete through by itself: the delete
+guard still refuses deletes nobody reviewed unless the call has `allow_delete` or applies a preview that listed them
+([delete-guard.md](delete-guard.md)). `transaction=false` is for reading only: no transaction is open, and the code may not
+open one.
+
+**A dry run.** `dry_run: true` runs the code inside a `TransactionGroup`, lists what it changed like any other tool, and
+rolls everything back; `preview_token` then runs the same code once more, as one Undo step, and reads back what was
+reviewed. The token is bound to the code, `purpose`, `transaction` and `risk` (they are all in the argument hash) and to the
+model's state, as for any tool. A roll back undoes the model only, so code that writes, moves or deletes files, starts a
+process, saves, exports or synchronizes is not dry-run: it answers `dry_run_unsupported` (with `reason: "side_effect"` and
+the line), and the client asks the person before running it without a preview.
+
+The check is best effort. Code written to get around it (names built at run time with `getattr`, a module of the person's
+that imports another) is not caught here. That is why `send_code_to_revit` stays in the `experimental` tier, and why every
+call still goes through the delete guard and, in T3Lab Harness, through the person's review.
+
 ## Not verified inside Revit
 
 CI builds every Revit year and runs `tests/preview_test` and `tests/smoke_bridge.py`, none with Revit. NEEDS VERIFICATION
 in Revit: that `DocumentChanged` is raised for the transaction committed inside the TransactionGroup (the change list
 relies on it; `element_ids` named in the call are compared even without it), that the roll back leaves no Undo entry, and
-that the change list of each of the 18 tools reads well. After every write: that reading the values inside the transaction
+that the change list of each of the 19 tools reads well. For `send_code_to_revit`: that code run by IronPython inside the
+TransactionGroup (with `transaction=true`, its one transaction inside the group) previews and rolls back like the other
+tools, that a Python error inside a dry run comes back as `errors` with `can_apply: false`, and that the static check
+passes the scripts people really send (no false refusals on common code). After every write: that reading the values inside the transaction
 (after `Regenerate`) and again after the commit catches what Revit's failure handling and joins change, and that
 `model_changes` stays fast on a write that touches thousands of elements.

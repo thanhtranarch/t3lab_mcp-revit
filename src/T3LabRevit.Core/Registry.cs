@@ -142,8 +142,9 @@ namespace T3LabRevit.Core
                 Background = background,
                 WritesFiles = writesFiles,
                 Scope = scope,
-                // only a write that runs in the call's own transaction can be previewed (rolled back) and applied by token
-                Preview = preview && kind == ToolKind.Write && tx,
+                // a write in the call's own transaction, or one that opens exactly one itself (send_code_to_revit, which the
+                // static check keeps from opening more): previewed inside a rolled-back group, applied by token
+                Preview = preview && kind == ToolKind.Write,
             };
         }
 

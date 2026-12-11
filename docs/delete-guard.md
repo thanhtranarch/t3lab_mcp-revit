@@ -66,5 +66,6 @@ the same as this guard), none with Revit. NEEDS VERIFICATION in Revit, on every 
 - that `TransactionGroup.Assimilate` leaves one Undo step with the old name, and `RollBack` leaves none;
 - that ordinary writes (move, join, split, rehost, create floor) delete no categorized element on the way, which would
   make them ask; if one does, that tool needs its own entry under "What counts as asked";
-- that `send_code_to_revit` with `transaction=false` still works inside the group. Code that saves or synchronizes inside
-  the group will fail: use `manage_document` for that.
+- that `send_code_to_revit` with `transaction=false` (reading only) still works inside the group. Code that saves or
+  synchronizes inside the group will fail: use `manage_document` for that. Code that opens its own transaction is refused
+  before it runs ([review-before-apply.md](review-before-apply.md#python-code-send_code_to_revit)).
