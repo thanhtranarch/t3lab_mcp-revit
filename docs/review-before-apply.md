@@ -142,6 +142,22 @@ kept a wall's end, a constraint won, a created element was merged away); `not_ch
 `mismatched` lists at most 200; `checked` and `matched` count them all. Values are compared as the change rows show them
 (tool units); a field that is missing counts as empty.
 
+### When an apply times out: `read_back`
+
+A client that sent `preview_token` and got no answer in time does not know whether the change landed (Revit may still be
+running it, or have finished after the client gave up). `read_back` reads the current value of each reviewed row, found by
+`uniqueId` (the same across sessions; `element_id` when there is none):
+
+```json
+{"items": [{"unique_id": "…-0001e3a9", "field": "Comments"}, {"unique_id": "…-0001e3aa", "field": "exists"}]}
+→ {"items": [{"unique_id": "…-0001e3a9", "element_id": 1001, "field": "Comments", "exists": true, "value": "Checked"},
+             {"unique_id": "…-0001e3aa", "element_id": null, "field": "exists", "exists": false, "value": false}], "count": 2}
+```
+
+Values come out as the change rows show them, so a row landed when `value` equals its `after`, and did not when it still
+equals its `before`. It is a read: it waits behind a running apply in the add-in's queue, and changes nothing. At most 2000
+items per call. Created elements cannot be read back this way (their preview ids were provisional).
+
 ## Deletes
 
 A dry run lists every element the call deletes, dependents included (`exists true → false`). Applying its token deletes

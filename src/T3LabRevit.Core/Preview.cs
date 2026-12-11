@@ -419,6 +419,54 @@ namespace T3LabRevit.Core
             return answer;
         }
 
+        /// <summary>Items one read_back call reads.</summary>
+        const int MaxReadBack = 2000;
+
+        /// <summary>
+        /// read_back: the current value of each {unique_id or element_id, field}, as the change rows show it (Fields). A client
+        /// whose apply timed out compares them with the rows it reviewed, by uniqueId, to see which landed.
+        /// </summary>
+        public static object ReadBack(ToolContext ctx, Args args)
+        {
+            Document doc = ctx.Doc;
+            List<Args> items = args.Objs("items");
+            if (items.Count > MaxReadBack) throw new ToolError($"At most {MaxReadBack} items per call; split the list.");
+            var cache = new Dictionary<long, Dictionary<string, Field>>();
+            var list = new List<object>();
+            foreach (Args it in items)
+            {
+                string uid = it.Str("unique_id");
+                ElementId byId = it.IdOrNull("element_id");
+                string field = it.Str("field") ?? WriteCheck.ExistsField;
+                Element el = null;
+                if (!string.IsNullOrEmpty(uid))
+                {
+                    try { el = doc.GetElement(uid); }
+                    catch (Exception) { el = null; }
+                }
+                if (el == null && byId != null && string.IsNullOrEmpty(uid)) el = doc.GetElement(byId);
+                var row = new Dictionary<string, object>
+                {
+                    ["unique_id"] = el != null ? Safe(() => el.UniqueId) : uid,
+                    ["element_id"] = el != null ? (object)Id.V(el.Id) : (byId != null ? (object)Id.V(byId) : null),
+                    ["field"] = field,
+                    ["exists"] = el != null,
+                };
+                if (field == WriteCheck.ExistsField) row["value"] = el != null;
+                else if (el != null)
+                {
+                    long key = Id.V(el.Id);
+                    if (!cache.TryGetValue(key, out Dictionary<string, Field> fields)) cache[key] = fields = Fields(el);
+                    fields.TryGetValue(field, out Field f);
+                    row["value"] = f?.Value;
+                    if (f?.Unit != null) row["unit"] = f.Unit;
+                }
+                else row["value"] = null;
+                list.Add(row);
+            }
+            return new Dictionary<string, object> { ["items"] = list, ["count"] = list.Count };
+        }
+
         /// <summary>The changed values of one element as rows (before → after); true when anything changed.</summary>
         static bool Diff(Element el, long id, Dictionary<string, Field> before, Dictionary<string, Field> after, List<Dictionary<string, object>> rows)
         {

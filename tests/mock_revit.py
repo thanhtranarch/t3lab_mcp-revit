@@ -17,7 +17,7 @@ takes elements the call did not name answers delete_needs_consent (nothing chang
 preview_token applies a dry run that showed them.
 
 After every write: a direct write answers model_changes (effects, changes, changes_total, deleted_other, verify) and an
-apply by token answers verify. Wall 1002 is joined: a Length set on it is put back at the commit, so verify is partial.
+apply by token answers verify; read_back gives current values by unique_id ("u-<id>"). Wall 1002 is joined: a Length set on it is put back at the commit, so verify is partial.
 """
 
 import copy
@@ -48,6 +48,8 @@ TOOLS = [
     {"name": "user_edit", "description": "the person edits the model in Revit", "annotations": {"readOnlyHint": False},
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "get_model", "description": "the mock model", "annotations": READ, "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "read_back", "description": "current values by unique_id", "annotations": READ,
+     "inputSchema": {"type": "object", "required": ["items"], "properties": {"items": {"type": "array", "description": "items"}}}},
     {"name": "send_code_to_revit", "description": "mock code", "inputSchema": {"type": "object", "properties": {}}, "annotations": {"readOnlyHint": False}},
     {"name": "fail", "description": "always fails", "inputSchema": {"type": "object", "properties": {}}, "annotations": READ},
     {"name": "busy", "description": "always busy", "inputSchema": {"type": "object", "properties": {}}, "annotations": READ},
@@ -225,6 +227,15 @@ def model_call(name, args):
             Model.elements[1002]["params"]["Comments"] = "edited in Revit"
             Model.changes += 1
             return ok({})
+        if name == "read_back":
+            out = []
+            for it in args.get("items") or []:
+                uid, field = it.get("unique_id"), it.get("field") or "exists"
+                i = int(uid[2:]) if isinstance(uid, str) and uid.startswith("u-") and uid[2:].isdigit() else it.get("element_id")
+                e = Model.elements.get(i)
+                value = (e is not None) if field == "exists" else (e["params"].get(field) if e else None)
+                out.append({"unique_id": uid, "element_id": i if e else None, "field": field, "exists": e is not None, "value": value})
+            return ok({"items": out, "count": len(out)})
         if name == "get_model":
             return ok({"elements": {str(k): v for k, v in Model.elements.items()}, "changes": Model.changes})
         if name not in PREVIEW_TOOLS:
