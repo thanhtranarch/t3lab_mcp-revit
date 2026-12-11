@@ -39,6 +39,7 @@ Rules:
   tool in the call's own transaction gets `preview: true` in `Registry.Add` (adds `dry_run` + `preview_token` to its schema);
   its handler never reads `dry_run` itself. The T3Lab Harness stages exactly the tools that list `preview_token`, so adding
   or removing one is a contract change. After changing `PreviewTokens.cs`: `dotnet run --project tests/preview_test`.
+- `bridge/t3lab-host.json` is the host descriptor T3Lab Harness reads (ports, health app, data folder, server name, `--agent` / `--lane` variables, execute tools). It ships in the release zip and next to `bridge.py`. Change it with the bridge constants it mirrors: `python -I tests/test_host_descriptor.py` (CI) checks they match. `tests/test_host_descriptor.py` is the same file in all five repos.
 - Shared with [T3Lab CAD MCP](https://github.com/thanhtranarch/t3lab_mcp-cad), the same file but for the namespace:
   `Core/Conductor.cs`, `Core/T3Style.cs` (bar palettes, action / agent colours, every word on the Agent Cursors bar) and
   `Loader/T3Icons.cs` (ribbon icons, T3 Space Line of t3lab-revit-api). The ribbon (buttons, order, tooltips), the bar

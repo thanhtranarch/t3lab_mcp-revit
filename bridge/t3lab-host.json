@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "revit",
+  "app": "Revit",
+  "version": "1.0.0",
+  "transport": "wire",
+  "wire": {
+    "protocol": 0,
+    "healthApp": "T3LabRevit",
+    "hostVersionKey": "revit",
+    "documentKey": "active_document",
+    "portMin": 48910,
+    "portMax": 48918,
+    "tokenFile": "auth_token"
+  },
+  "dataDir": "T3LabRevit",
+  "mcp": {
+    "serverName": "t3lab-revit-mcp",
+    "agentEnv": "T3LABREVIT_AGENT",
+    "laneEnv": "T3LABREVIT_LANE",
+    "bridge": "bridge.py"
+  },
+  "documentArg": "revit_document",
+  "instanceArg": "revit_port",
+  "executeTools": [
+    "send_code_to_revit"
+  ]
+}
