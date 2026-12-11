@@ -270,7 +270,7 @@ Add these to the `args` of `t3lab-revit-mcp` in an AI app's config, or set the v
 
 | Option | Variable | What it does |
 |---|---|---|
-| `--tier=read` · `trusted` · `experimental` | `T3LABREVIT_TIER` | `read`: read tools only · `trusted`: also tools that change the model or write files · `experimental` (default): also `send_code_to_revit`. A tool above the tier is hidden and refused (`tier_denied`) before it reaches Revit |
+| `--tier=read` · `trusted` · `experimental` | `T3LABREVIT_TIER` | `read`: read tools only · `trusted` (default): also tools that change the model or write files · `experimental`: also `send_code_to_revit`. A tool above the tier is hidden and refused (`tier_denied`) before it reaches Revit |
 | `--deny=a,b` | `T3LABREVIT_DENY` | Turn some tools off for this AI app (`tool_denied`) |
 | `--agent=<name>` | `T3LABREVIT_AGENT` | Name shown on Agent Cursors and the Agent Bar (default: the AI app's name) |
 | `--lane=person` · `task` · `auto` | `T3LABREVIT_LANE` | Queue order (autonomous bots: `auto`). Order only, no rights |

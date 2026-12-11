@@ -68,7 +68,7 @@ def main():
     env = dict(os.environ, T3LABREVIT_PORT_RANGE="49910-49912", APPDATA=appdata, T3LAB_TIER="read", T3LAB_DENY="get_revit_context", T3LAB_AGENT="pyrevit")
 
     # 1. no Revit
-    c = Client(env)
+    c = Client(env, "--tier=experimental")
     r = c.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "smoke", "version": "0"}})
     check("initialize", r["result"]["serverInfo"]["name"] == "t3lab-revit-mcp" and r["result"]["protocolVersion"] == "2025-06-18", r)
     preview = ((r["result"]["capabilities"].get("experimental") or {}).get("t3lab/reviewBeforeApply") or {})
@@ -109,7 +109,7 @@ def main():
         r = c.request("tools/call", {"name": "busy", "arguments": {}})["result"]
         body = json.loads(r["content"][0]["text"])
         check("revit_busy passthrough", r.get("isError") and body["error_code"] == "revit_busy" and body["nothing_ran"], r)
-        check("experimental tool listed by default, T3LAB_* of T3Lab pyRevit ignored", "send_code_to_revit" in tools and "get_revit_context" in tools, tools)
+        check("default tier trusted: write tools listed, send_code_to_revit hidden, T3LAB_* of T3Lab pyRevit ignored", "set_parameter" in tools and "send_code_to_revit" not in tools and "get_revit_context" in tools, tools)
         r = c.request("tools/call", {"name": "get_revit_context", "arguments": {"big": 200000}})["result"]
         check("large result capped", "[truncated" in r["content"][0]["text"] and len(r["content"][0]["text"]) < 100000)
         r = c.request("tools/call", {"name": "list_revit_instances", "arguments": {}})["result"]
@@ -235,7 +235,7 @@ def review_before_apply(env, cli):
     check("health lists the capability dry_run and the preview tools", "dry_run" in (inst.get("capabilities") or [])
           and "set_parameter" in (inst.get("preview") or {}).get("tools", []), out)
 
-    c = Client(env)
+    c = Client(env, "--tier=experimental")
     c.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "Harness", "version": "1"}})
     listed = {t["name"]: t for t in c.request("tools/list")["result"]["tools"]}
     props = listed["set_parameter"]["inputSchema"]["properties"]
