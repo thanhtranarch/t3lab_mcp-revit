@@ -43,7 +43,7 @@ Rules:
   `Core/Conductor.cs`, `Core/T3Style.cs` (bar palettes, action / agent colours, every word on the Agent Cursors bar) and
   `Loader/T3Icons.cs` (ribbon icons, T3 Space Line of t3lab-revit-api). The ribbon (buttons, order, tooltips), the bar
   layout and the Status lines match too. Change both repos together.
-- Shared by all five T3Lab MCPs (Revit, CAD, SketchUp, Archicad, Tekla; change them together, see `docs/agent-cursors-ui.md`): the `# activity (T3Lab Agent Bar)` block in the bridge (only `HOST` differs), `bridge/t3lab_agent_bar.py`, `bridge/t3lab_mcp_settings.py` + `tests/test_settings.py`, the bar rows in `T3Style` (FeedSize / FeedShown / FilesMax / FilesShown) and the version (1.0.0 for every T3Lab MCP).
+- Shared by all five T3Lab MCPs (Revit, CAD, SketchUp, Archicad, Tekla; change them together, see `docs/agent-cursors-ui.md`): the `# activity (T3Lab Agent Bar)` block in the bridge (only `HOST` differs), `bridge/t3lab_agent_bar.py`, `bridge/t3lab_mcp_settings.py` + `tests/test_settings.py`, the bar rows in `T3Style` (FeedSize / FeedShown / FilesMax / FilesShown) and the version (1.1.0 for every T3Lab MCP).
 - Runs side by side with T3Lab (pyRevit, t3lab-revit-api) in the same Revit: keep our server name `t3lab-revit-mcp`, ports
   48910-48918, `%APPDATA%\T3LabRevit`, env vars `T3LABREVIT_*` (theirs: `t3lab-revit`, 48884-48894, `T3LabAI`, `T3LAB_*`).
   Connect AI never touches another server's entry. An `AssemblyResolve` handler answers only for our own DLLs

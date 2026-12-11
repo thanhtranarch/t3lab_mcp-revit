@@ -36,7 +36,7 @@ namespace T3LabRevit.Loader
     /// <summary>%APPDATA%\T3LabRevit\autostart.off turns the start with Revit off.</summary>
     internal static class Settings
     {
-        internal static string DataDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "T3LabRevit");   // before 1.1.0: T3LabRevitMCP (install.ps1 moves it)
+        internal static string DataDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "T3LabRevit");   // add-ins from before the 1.0.0 fold: T3LabRevitMCP (install.ps1 moves it)
         static string OffFlag => Path.Combine(DataDir, "autostart.off");
         internal static string StartError;
 
