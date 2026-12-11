@@ -288,7 +288,7 @@ Add these to the `args` of `t3lab-revit-mcp` in an AI app's config, or set the v
 | `--queue-wait=45` | `T3LABREVIT_QUEUE_WAIT_S` | Longest wait for a turn, in seconds |
 | `--audit=0` | `T3LABREVIT_AUDIT=0` | Turn off the log `%APPDATA%\T3LabRevit\audit\<date>.jsonl` (one line per call: agent, tool, ok / error_code, time; never arguments) |
 
-Errors an AI app acts on are JSON `{error_code, message, retryable, nothing_ran, hint}`: `revit_busy`, `paused_by_user`, `needs_active_document` (add-in); `tier_denied`, `tool_denied`, `revit_not_running`, `timeout`, `bridge_error` (bridge).
+Errors an AI app acts on are JSON `{error_code, message, retryable, nothing_ran, hint}`: `revit_busy`, `paused_by_user`, `needs_active_document` (add-in); `tier_denied`, `tool_denied`, `revit_not_running`, `timeout`, `bridge_error`, `unauthorized` (bridge).
 
 ## Running beside other T3Lab tools
 
@@ -319,7 +319,7 @@ Revit API calls together.
 
 ## Safety
 
-- The add-in listens on `127.0.0.1` only.
+- The add-in listens on `127.0.0.1` only and needs a token (wire protocol 1): at start the add-in writes a random token to `%APPDATA%\T3LabRevit\auth_token`, and every request must carry `"auth"`. Without it `health` gives only a short answer (`authorized: false`) and every other method is refused (`-32001`, `unauthorized`). The bridge and T3Lab Harness read this file themselves. Details: [docs/review-before-apply.md](docs/review-before-apply.md#wire-protocol-1-auth-token).
 - Every change is one Undo step in Revit; Revit warnings are dismissed and reported, errors roll back.
 - **Pause** refuses every tool that changes the model or writes files; read tools still run. Only you resume.
 - The tier decides what an AI app may do (MCP Settings); `send_code_to_revit` needs `experimental`.
@@ -370,6 +370,7 @@ Windows runner**, then publishes `T3LabRevitMCP.zip` on every merge to `main`. N
 | `revit_busy` | Another AI app is using Revit (see `running`), or Revit shows a dialog or is in edit mode. Nothing ran; the AI app tries again after `retry_after_s` |
 | `paused_by_user` | You paused AI changes: **Resume** on the Agent Cursors bar |
 | `tier_denied` / `tool_denied` | The tool is above the tier or blocked: **MCP Settings › Settings**, or the flags in that AI app's config |
+| `unauthorized` | The bridge could not read the add-in's token (`%APPDATA%\T3LabRevit\auth_token`). Stop / Start on the Add-Ins tab, or restart Revit, so the add-in writes it again. Nothing ran |
 | No T3Lab MCP panel on the Add-Ins tab | Revit 2026+: choose **Always Load** when Revit starts. Check `%APPDATA%\Autodesk\Revit\Addins\<year>\T3LabRevit.addin` |
 | *Revit did not respond within 60s* | Revit shows a dialog or is in edit mode (sketch, in-place): close it and try again. Nothing ran |
 | Logs | `%APPDATA%\T3LabRevit\logs\t3labrevit.log` (**Status › Open the log folder**) |

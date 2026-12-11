@@ -34,7 +34,11 @@ Rules:
   ribbon action has one. A new action gets a CLI command and, unless it is the user's (Agent Cursors off / Resume, MCP Settings), an MCP tool.
 - Error results an agent acts on are JSON `{error_code, message, retryable, nothing_ran, hint}` (add-in: `revit_busy`,
   `paused_by_user`, `needs_active_document`, `stale_preview` (with `reason`), `dry_run_unsupported`; bridge: `tier_denied`,
-  `tool_denied`, `revit_not_running`, `timeout`, `bridge_error`). Keep the codes stable.
+  `tool_denied`, `revit_not_running`, `timeout`, `bridge_error`, `unauthorized`). Keep the codes stable.
+- Wire protocol 1 (`Auth.cs`, [docs/review-before-apply.md](docs/review-before-apply.md#wire-protocol-1-auth-token)): every request
+  carries the token from `%APPDATA%\T3LabRevit\auth_token` as `"auth"`; only `health` answers without it (short record).
+  The same file as T3Lab CAD MCP's `Auth.cs` but for the namespace, the folder and the app name. After changing it:
+  `dotnet run --project tests/preview_test`.
 - Review before apply ([docs/review-before-apply.md](docs/review-before-apply.md), `Preview.cs`, `PreviewTokens.cs`): a write
   tool in the call's own transaction gets `preview: true` in `Registry.Add` (adds `dry_run` + `preview_token` to its schema);
   its handler never reads `dry_run` itself. The T3Lab Harness stages exactly the tools that list `preview_token`, so adding

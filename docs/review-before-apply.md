@@ -5,6 +5,27 @@ exactly that, or nothing. Code: `src/T3LabRevit.Core/Preview.cs` (Revit side), `
 (token store, argument hash, change counter; tested by `tests/preview_test`), `Rpc.Execute`. The bridge passes both
 arguments through unchanged; `tests/mock_revit.py` implements the same contract without Revit.
 
+## Wire protocol 1 (auth token)
+
+The add-in answers anyone on 127.0.0.1, so every request line must carry its token:
+
+```json
+{"id": 1, "method": "tools/call", "params": {...}, "auth": "<64 hex>"}
+```
+
+- When the server starts, the add-in writes a random token (32 bytes, 64 hex) to `%APPDATA%\T3LabRevit\auth_token`
+  (`src/T3LabRevit.Core/Auth.cs`). A Revit that starts while another T3LabRevit already answers on 48910–48918 keeps the
+  token in the file (all Revit windows share it); otherwise it writes a new one. Clients read the file for every request
+  (or again after `unauthorized`).
+- `health` with the token: the full record plus `"protocol": 1, "auth_required": true, "authorized": true`,
+  `"capabilities": ["dry_run"]` and `"preview": {...}`.
+- `health` without it (or with a wrong one): only `app`, `version`, `pid`, `port`, `protocol`, `auth_required`,
+  `"authorized": false`. Nothing about the model.
+- Any other method without it: `{"id", "error": {"code": -32001, "error_code": "unauthorized", "message"}}`. Nothing ran.
+- The bridge (`bridge/t3lab_revit_bridge.py`) and T3Lab Harness (`apps/core/src/hosts/client.ts`) send it; an add-in of
+  protocol 0 (no `protocol` in health) ignores the field.
+- The same contract as T3Lab CAD MCP (`%APPDATA%\T3LabCAD\auth_token`, ports 48900–48908).
+
 ## Which tools
 
 The write tools registered with `preview: true` (18): `set_parameter`, `create_walls`, `create_floor`, `create_levels`,
@@ -170,5 +191,7 @@ in Revit: that `DocumentChanged` is raised for the transaction committed inside 
 relies on it; `element_ids` named in the call are compared even without it), that the roll back leaves no Undo entry, and
 that the change list of each of the 18 tools reads well. After every write: that reading the values inside the transaction
 (after `Regenerate`) and again after the commit catches what Revit's failure handling and joins change, and that
-`model_changes` stays fast on a write that touches thousands of elements.
+`model_changes` stays fast on a write that touches thousands of elements. Wire protocol 1: that the token file is written at
+Revit start and after Stop / Start, that a second Revit keeps it, and that the Add-Ins ribbon buttons still work (they call
+`Entry` directly, not the socket).
 The run inside Revit is [`revit-test-checklist.md`](revit-test-checklist.md); its results go in `docs/revit-test-results/`.

@@ -22,13 +22,20 @@ namespace T3LabRevit.Core
             string method = Convert.ToString(request["method"]);
             request.TryGetValue("params", out object rawParams);
             var p = new Args(rawParams);
+            // wire protocol 1 (Auth.cs): without the token only a short health answers, and nothing else runs
+            request.TryGetValue("auth", out object auth);
+            bool authorized = Auth.Check(auth);
+            if (!authorized && method != "health")
+                return Error(id, Auth.UnauthorizedCode,
+                    "Missing or wrong auth token: send the token from %APPDATA%\\T3LabRevit\\auth_token as \"auth\". Nothing was run.",
+                    "unauthorized");
 
             try
             {
                 object result;
                 switch (method)
                 {
-                    case "health": result = Health(); break;
+                    case "health": result = authorized ? Health() : ShortHealth(); break;
                     case "tools/list": result = Registry.ListJson(); break;
                     case "tools/call":
                         result = CallTool(p.ReqStr("name"), new Args(p.Raw("arguments")), AgentCursors.ClientKey(p.Raw("client")),
@@ -45,12 +52,24 @@ namespace T3LabRevit.Core
             }
         }
 
-        static string Error(object id, int code, string message) =>
-            Json.Write(new Dictionary<string, object>
-            {
-                ["id"] = id,
-                ["error"] = new Dictionary<string, object> { ["code"] = code, ["message"] = message },
-            });
+        static string Error(object id, int code, string message, string errorCode = null)
+        {
+            var error = new Dictionary<string, object> { ["code"] = code, ["message"] = message };
+            if (errorCode != null) error["error_code"] = errorCode;
+            return Json.Write(new Dictionary<string, object> { ["id"] = id, ["error"] = error });
+        }
+
+        /// <summary>Health for a caller without the token: enough to find this Revit and learn that it wants one, nothing about the model.</summary>
+        static object ShortHealth() => new Dictionary<string, object>
+        {
+            ["app"] = "T3LabRevit",
+            ["version"] = Entry.Version,
+            ["pid"] = Process.GetCurrentProcess().Id,
+            ["port"] = Entry.Port,
+            ["protocol"] = Auth.Protocol,
+            ["auth_required"] = true,
+            ["authorized"] = false,
+        };
 
         /// <summary>Answered on the socket thread (never waits for Revit), so the bridge can probe a busy Revit.</summary>
         static object Health() => new Dictionary<string, object>
@@ -59,6 +78,9 @@ namespace T3LabRevit.Core
             ["version"] = Entry.Version,
             ["pid"] = Process.GetCurrentProcess().Id,
             ["port"] = Entry.Port,
+            ["protocol"] = Auth.Protocol,
+            ["auth_required"] = true,
+            ["authorized"] = true,
             ["revit"] = Entry.RevitVersion,
             ["active_document"] = Entry.ActiveDocument,
             ["calls"] = Interlocked.Read(ref Entry.CallCount),
