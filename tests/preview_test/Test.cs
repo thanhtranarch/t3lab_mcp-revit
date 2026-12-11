@@ -1,8 +1,9 @@
-// Review before apply without the host: canonical argument hash, model change counter, preview tokens (single use,
-// expiry, bound to tool / arguments / model / model state, capacity).
+// Review before apply and wire protocol 1 without the host: canonical argument hash, model change counter, preview tokens
+// (single use, expiry, bound to tool / arguments / model / model state, capacity), and the auth token (Auth.cs).
 // dotnet run --project tests/preview_test   (exit code = number of failures)
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Text.RegularExpressions;
 using T3LabRevit.Core;
 
@@ -16,6 +17,41 @@ static class Test
         var d = new Dictionary<string, object>();
         for (int i = 0; i < kv.Length; i += 2) d[(string)kv[i]] = kv[i + 1];
         return d;
+    }
+
+    static int FreePort()
+    {
+        var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        l.Start();
+        int port = ((System.Net.IPEndPoint)l.LocalEndpoint).Port;
+        l.Stop();
+        return port;
+    }
+
+    /// <summary>One listener that answers a health line with this text; true when Auth sees an instance of ours there.</summary>
+    static bool FakeInstance(string reply)
+    {
+        var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        l.Start();
+        int port = ((System.Net.IPEndPoint)l.LocalEndpoint).Port;
+        var server = System.Threading.Tasks.Task.Run(() =>
+        {
+            try
+            {
+                using (var c = l.AcceptTcpClient())
+                using (var reader = new StreamReader(c.GetStream()))
+                using (var writer = new StreamWriter(c.GetStream()) { AutoFlush = true })
+                {
+                    reader.ReadLine();
+                    writer.Write(reply + "\n");
+                }
+            }
+            catch (Exception) { }
+        });
+        bool found = Auth.OtherInstanceAnswers(port, port, 2000);
+        l.Stop();
+        server.Wait(2000);
+        return found;
     }
 
     static int Main()
@@ -94,6 +130,43 @@ static class Test
         Check(store.Redeem(k.Token, "x", h, "closed", docs.Current("closed"), out _) == PreviewRefusal.DocumentChanged, "model closed: its tokens are stale");
 
         Check(PreviewTokens.Reason(PreviewRefusal.DocumentChanged) == "model_changed" && PreviewTokens.Reason(PreviewRefusal.Used) == "already_used", "reason words");
+
+        // wire protocol 1: the auth token
+        string tok = Auth.NewToken();
+        Check(Regex.IsMatch(tok, "^[0-9a-f]{64}$") && tok != Auth.NewToken(), "auth token: 64 hex, random");
+        Check(Auth.IsWellFormed(tok) && !Auth.IsWellFormed("abc") && !Auth.IsWellFormed(new string('g', 64)) && !Auth.IsWellFormed(null), "auth token shape");
+        Auth.Stop();
+        Check(!Auth.Check(tok), "no token set: every request refused");
+        Auth.UseForTest(tok);
+        Check(Auth.Check(tok) && Auth.Check(" " + tok + "\n"), "right token accepted (surrounding spaces ignored)");
+        Check(!Auth.Check(tok.Substring(1) + "0") && !Auth.Check(tok.ToUpperInvariant() + "x") && !Auth.Check("") && !Auth.Check(null) && !Auth.Check(42),
+            "wrong, empty, missing or non-text token refused");
+        Check(Auth.SameText("ab", "ab") && !Auth.SameText("ab", "abc") && !Auth.SameText("ab", "ac") && !Auth.SameText(null, "a"), "constant-time compare");
+        string dir = Path.Combine(Path.GetTempPath(), "t3labrevit_auth_" + Guid.NewGuid().ToString("N"));
+        string file = Path.Combine(dir, "T3LabRevit", "auth_token");
+        try
+        {
+            string first = Auth.Start(file, keepExisting: false);
+            Check(File.ReadAllText(file) == first && Auth.Check(first), "start writes a new token to the file (folder created)");
+            string kept = Auth.Start(file, keepExisting: true);
+            Check(kept == first && File.ReadAllText(file) == first, "another window running: the token in the file stays");
+            string fresh = Auth.Start(file, keepExisting: false);
+            Check(fresh != first && File.ReadAllText(file) == fresh && !Auth.Check(first) && Auth.Check(fresh), "alone: a new token replaces the old one");
+            File.WriteAllText(file, "garbage");
+            string repaired = Auth.Start(file, keepExisting: true);
+            Check(Auth.IsWellFormed(repaired) && File.ReadAllText(file) == repaired, "a malformed file is replaced even when keeping");
+            Check(Directory.GetFiles(Path.GetDirectoryName(file)).Length == 1, "no temporary file left behind");
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch (Exception) { }
+            Auth.Stop();
+        }
+        Check(!Auth.OtherInstanceAnswers(1, 0), "empty port range: no other instance");
+        Check(FakeInstance("{\"id\":0,\"result\":{\"app\":\"T3LabRevit\",\"protocol\":1}}"), "another T3LabRevit answers: token file kept");
+        Check(!FakeInstance("{\"id\":0,\"result\":{\"app\":\"T3LabCAD\"}}"), "something else answers: not ours");
+        int closed = FreePort();
+        Check(!Auth.OtherInstanceAnswers(closed, closed), "closed port: no other instance");
 
         Console.WriteLine(_fail == 0 ? "all ok" : _fail + " failure(s)");
         return _fail;

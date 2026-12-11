@@ -11,6 +11,9 @@ can_apply, preview_token) and preview_token (apply once, or the stale_preview re
 preview_token on another write tool answers dry_run_unsupported; user_edit is a change by the person in Revit; get_model
 reads the model. The token is random and kept here with the tool, the argument hash (canonical() = ArgsHash.Canonical in
 PreviewTokens.cs), the model and its change counter, single use, 15 minutes.
+
+Wire protocol 1 as the add-in (Auth.cs): writes a random token to %APPDATA%/T3LabRevit/auth_token at start, answers health
+without it with the short record (authorized: false) and refuses everything else with -32001 / unauthorized.
 """
 
 import copy
@@ -24,6 +27,8 @@ import threading
 import time
 
 READ = {"readOnlyHint": True}
+TOKEN_FILE = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "T3LabRevit", "auth_token")
+TOKEN = secrets.token_hex(32)
 TOOLS = [
     {"name": "get_revit_context", "description": "mock status", "inputSchema": {"type": "object", "properties": {}}, "annotations": READ},
     {"name": "set_parameter", "description": "mock write with review before apply", "annotations": {"readOnlyHint": False, "destructiveHint": False},
@@ -235,8 +240,16 @@ class Handler(socketserver.StreamRequestHandler):
             except ValueError:
                 return
             method, params = req.get("method"), req.get("params") or {}
-            if method == "health":
+            authorized = req.get("auth") == TOKEN
+            if method == "health" and not authorized:
                 result = {"app": "T3LabRevit", "version": "mock", "pid": os.getpid(), "port": self.server.server_address[1],
+                          "protocol": 1, "auth_required": True, "authorized": False}
+            elif not authorized:
+                self.wfile.write((json.dumps({"id": req.get("id"), "error": {"code": -32001, "error_code": "unauthorized",
+                                                                              "message": "Missing or wrong auth token."}}) + "\n").encode())
+                continue
+            elif method == "health":
+                result = {"protocol": 1, "auth_required": True, "authorized": True,"app": "T3LabRevit", "version": "mock", "pid": os.getpid(), "port": self.server.server_address[1],
                           "revit": "mock 2026", "active_document": "mock.rvt", "calls": 0,
                           "queue": {"busy": False, "waiting": 0}, "capabilities": ["dry_run"],
                           "preview": {"token_ttl_s": TTL_S, "tools": list(PREVIEW_TOOLS)}}
@@ -266,6 +279,10 @@ class Handler(socketserver.StreamRequestHandler):
 
 if __name__ == "__main__":
     port = int(sys.argv[1])
+    # as Auth.Start: the token file the bridge and T3Lab Harness read
+    os.makedirs(os.path.dirname(TOKEN_FILE), exist_ok=True)
+    with open(TOKEN_FILE, "w", encoding="utf-8") as f:
+        f.write(TOKEN)
     with socketserver.ThreadingTCPServer(("127.0.0.1", port), Handler) as server:
         server.daemon_threads = True
         print("mock on", port, flush=True)

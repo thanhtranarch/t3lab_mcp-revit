@@ -15,6 +15,7 @@ Uses ports 49910-49912 and a temporary APPDATA so the real cache is not touched.
 
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -88,7 +89,7 @@ def main():
     c.close()
 
     # 2. mock add-in
-    mock = subprocess.Popen([sys.executable, "-I", MOCK, str(PORT)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    mock = subprocess.Popen([sys.executable, "-I", MOCK, str(PORT)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
     mock.stdout.readline()
     try:
         c = Client(env)
@@ -215,12 +216,59 @@ def main():
         check("cli verify: empty and wrong header found -> exit 1", code == 1 and problems.get("c.pdf") == "empty"
               and "does not start like" in problems.get("d.dwg", ""), out)
 
+        wire_protocol_1(env, appdata)
         review_before_apply(env, cli)
     finally:
         mock.terminate()
 
     print("\n{} failure(s)".format(check.failed))
     sys.exit(1 if check.failed else 0)
+
+
+def wire(port, method, params=None, auth=None):
+    """One raw request to the (mock) add-in, as T3Lab Harness sends it."""
+    msg = {"id": 7, "method": method}
+    if params is not None:
+        msg["params"] = params
+    if auth:
+        msg["auth"] = auth
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
+        sock.sendall((json.dumps(msg) + "\n").encode())
+        return json.loads(sock.makefile("rb").readline())
+
+
+def wire_protocol_1(env, appdata):
+    """The auth token (Auth.cs, docs/review-before-apply.md "Wire protocol 1"): the add-in refuses a caller without it."""
+    token_file = os.path.join(appdata, "T3LabRevit", "auth_token")
+    with open(token_file, encoding="utf-8") as f:
+        token = f.read().strip()
+    h = wire(PORT, "health")["result"]
+    check("health without token: short record, protocol 1, authorized false, nothing about the model",
+          h["app"] == "T3LabRevit" and h["protocol"] == 1 and h["auth_required"] and h["authorized"] is False
+          and "capabilities" not in h and "active_document" not in h, h)
+    r = wire(PORT, "tools/list")
+    check("tools/list without token refused (-32001 unauthorized)", r.get("error", {}).get("code") == -32001
+          and r["error"].get("error_code") == "unauthorized", r)
+    r = wire(PORT, "tools/call", {"name": "get_revit_context", "arguments": {}}, auth="0" * 64)
+    check("wrong token refused", (r.get("error") or {}).get("error_code") == "unauthorized", r)
+    h = wire(PORT, "health", auth=token)["result"]
+    check("health with token: authorized, capabilities dry_run", h["authorized"] is True and h["capabilities"] == ["dry_run"], h)
+    c = Client(env)
+    c.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "smoke", "version": "0"}})
+    r = c.request("tools/call", {"name": "get_revit_context", "arguments": {}})["result"]
+    check("bridge sends the token (call accepted)", not r.get("isError") and json.loads(r["content"][0]["text"])["tool"] == "get_revit_context", r)
+    try:
+        with open(token_file, "w", encoding="utf-8") as f:
+            f.write("f" * 64)
+        r = c.request("tools/call", {"name": "get_revit_context", "arguments": {}})["result"]
+        body = json.loads(r["content"][0]["text"]) if r.get("isError") else {}
+        check("token file wrong -> unauthorized, nothing ran", body.get("error_code") == "unauthorized" and body.get("nothing_ran"), r)
+    finally:
+        with open(token_file, "w", encoding="utf-8") as f:
+            f.write(token)
+    r = c.request("tools/call", {"name": "get_revit_context", "arguments": {}})["result"]
+    check("token file read again for every request", not r.get("isError"), r)
+    c.close()
 
 
 def review_before_apply(env, cli):
