@@ -68,6 +68,7 @@ namespace T3LabRevit.Core
             try
             {
                 Document doc = e.GetDocument();
+                DeleteGuard.Observe(doc, e);
                 Capture c = _capture;
                 bool ours = c != null && Same(c.Doc, doc);
                 if (ours && !c.RollingBack)
@@ -202,7 +203,8 @@ namespace T3LabRevit.Core
             List<Dictionary<string, object>> all = created.Concat(rows).ToList();
             string key = DocKey(doc);
             PreviewTicket ticket = canApply
-                ? Tokens.Issue(def.Name, argsHash, key, doc.Title, Docs.Current(key), new Stored { Rows = rows, Modified = modified, Deleted = deleted })
+                ? Tokens.Issue(def.Name, argsHash, key, doc.Title, Docs.Current(key),
+                    new Stored { Rows = rows, Modified = modified, Deleted = deleted, DeletedIds = new HashSet<long>(cap.Deleted) })
                 : null;
 
             answer["dry_run"] = true;
@@ -227,6 +229,8 @@ namespace T3LabRevit.Core
         {
             public List<Dictionary<string, object>> Rows;
             public int Modified, Deleted;
+            /// <summary>Every id the dry run deleted, helpers included: the apply may delete these (the delete guard).</summary>
+            public HashSet<long> DeletedIds;
         }
 
         /// <summary>Elements to compare: what Revit reported as modified, plus the element_ids the call names (in case it did not).</summary>
@@ -246,6 +250,9 @@ namespace T3LabRevit.Core
             string key = DocKey(doc);
             PreviewRefusal why = Tokens.Redeem(token, def.Name, argsHash, key, Docs.Current(key), out PreviewTicket ticket);
             if (why != PreviewRefusal.None) throw new StalePreviewException(why, def.Name, ticket?.DocTitle ?? doc.Title);
+            var stored = ticket.Payload as Stored ?? new Stored { Rows = new List<Dictionary<string, object>>() };
+            // what the dry run showed was reviewed: its deletes are not hidden ones (DeleteGuard)
+            ctx.ReviewedDeletes = stored.DeletedIds ?? new HashSet<long>();
 
             var cap = new Capture { Doc = doc, DryRun = false };
             _capture = cap;
@@ -256,7 +263,6 @@ namespace T3LabRevit.Core
                 if (_capture == cap) _capture = null;
             }
 
-            var stored = ticket.Payload as Stored ?? new Stored { Rows = new List<Dictionary<string, object>>() };
             var created = new List<Dictionary<string, object>>();
             foreach (long v in cap.Added)
             {

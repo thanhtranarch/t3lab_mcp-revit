@@ -64,7 +64,8 @@ namespace T3LabRevit.Core
             ["calls"] = Interlocked.Read(ref Entry.CallCount),
             ["queue"] = QueueStatus(),
             // optional features: "dry_run" = review before apply on the tools listed here (docs/review-before-apply.md)
-            ["capabilities"] = new List<object> { Preview.Capability },
+            // "delete_guard" = a write never deletes what it does not name without allow_delete (docs/delete-guard.md)
+            ["capabilities"] = new List<object> { Preview.Capability, "delete_guard" },
             ["preview"] = new Dictionary<string, object>
             {
                 ["token_ttl_s"] = (int)Preview.Tokens.Ttl.TotalSeconds,
@@ -171,6 +172,17 @@ namespace T3LabRevit.Core
                 return Coded("stale_preview", sp.Message, true,
                     "Call the tool again with dry_run=true, show the new changes, then apply with the new preview_token.", 0,
                     new Dictionary<string, object> { ["reason"] = PreviewTokens.Reason(sp.Why) });
+            }
+            catch (DeleteNeedsConsentException dn)
+            {
+                outcome = "delete needs consent: " + dn.Items.Count;
+                error = dn.Message;
+                var details = DeleteConsent.Details(dn.Items);
+                details["rolled_back"] = true;
+                return Coded(DeleteConsent.RefusalCode, dn.Message, true,
+                    "Nothing was changed. Show the user what would be deleted (deleted_total, by_category). Only if they agree, call " +
+                    "again with the same arguments and allow_delete=true; otherwise change the call so it deletes only what it names.",
+                    0, details);
             }
             catch (ToolError te) when (refused)
             {
@@ -293,6 +305,14 @@ namespace T3LabRevit.Core
             string token = def.Preview ? args.Take(Registry.PreviewTokenArg) : null;
             if (def.Preview) args.Take(Registry.DryRunArg);
             if (dryRun) token = null;
+            // the delete guard's switch (DeleteGuard.cs): taken out here, the tool never sees it
+            bool allowDelete = false;
+            if (def.Kind == ToolKind.Write)
+            {
+                try { allowDelete = args.Bool(DeleteConsent.AllowArg, false); }
+                catch (ToolError) { allowDelete = false; }
+                args.Take(DeleteConsent.AllowArg);
+            }
             AgentCursors.SetDocument(step, doc?.Title, uidoc != null, uidoc == null && doc != null && Documents.IsBackground(doc));
             // after the pin: "before" boxes come from the model the call works in; a dry run leaves nothing to show
             AgentCursors.StartCapture(step, def, doc, !dryRun);
@@ -305,8 +325,17 @@ namespace T3LabRevit.Core
             {
                 if (doc.IsReadOnly) throw new ToolError($"'{doc.Title}' is read-only in Revit; nothing was changed.");
                 if (dryRun) result = Preview.DryRun(ctx, def, args, ArgsHash.Of(args.ToDictionary()));
-                else if (token != null) result = Preview.Apply(ctx, def, args, token, ArgsHash.Of(args.ToDictionary()));
-                else result = InTransaction(ctx, def.Title, () => def.Handler(ctx, args));
+                else if (token != null)
+                {
+                    string hash = ArgsHash.Of(args.ToDictionary());
+                    result = DeleteGuard.Run(ctx, def, def.Title, allowDelete, false, () => Preview.Apply(ctx, def, args, token, hash));
+                }
+                else result = DeleteGuard.Run(ctx, def, def.Title, allowDelete, true, () => InTransaction(ctx, def.Title, () => def.Handler(ctx, args)));
+            }
+            else if (def.Kind == ToolKind.Write && doc != null && !doc.IsReadOnly)
+            {
+                // a write with its own transactions (send_code_to_revit): guarded as a whole; its code never runs twice
+                result = DeleteGuard.Run(ctx, def, args.Str("purpose") ?? def.Title, allowDelete, false, () => def.Handler(ctx, args));
             }
             else
             {

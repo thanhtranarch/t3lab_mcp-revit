@@ -124,6 +124,7 @@ namespace T3LabRevit.Core
             if (dry) return new Dictionary<string, object> { ["dry_run"] = true, ["unused"] = ids.Count, ["by_category"] = byCat, ["sample"] = sample };
             int deleted = 0;
             var failed = 0;
+            foreach (ElementId id in ids) c.AskedDeletes.Add(Id.V(id));   // purging deletes them by definition
             foreach (ElementId id in ids)
             {
                 try { if (doc.GetElement(id) != null) { doc.Delete(id); deleted++; } }

@@ -101,6 +101,11 @@ A refusal is an error result, and nothing ran:
 A call without `dry_run` and `preview_token` runs as before (older clients keep working). The token is how a client
 proves the person saw the change; the add-in does not require it.
 
+## Deletes
+
+A dry run lists every element the call deletes, dependents included (`exists true → false`). Applying its token deletes
+those and nothing else: anything more is refused by the delete guard ([delete-guard.md](delete-guard.md)).
+
 ## Not verified inside Revit
 
 CI builds every Revit year and runs `tests/preview_test` and `tests/smoke_bridge.py`, none with Revit. NEEDS VERIFICATION

@@ -11,6 +11,10 @@ can_apply, preview_token) and preview_token (apply once, or the stale_preview re
 preview_token on another write tool answers dry_run_unsupported; user_edit is a change by the person in Revit; get_model
 reads the model. The token is random and kept here with the tool, the argument hash (canonical() = ArgsHash.Canonical in
 PreviewTokens.cs), the model and its change counter, single use, 15 minutes.
+
+Delete guard (docs/delete-guard.md): door 1003 is hosted in wall 1002, so deleting 1002 deletes the door too. A delete that
+takes elements the call did not name answers delete_needs_consent (nothing changed) unless allow_delete=true or a
+preview_token applies a dry run that showed them.
 """
 
 import copy
@@ -31,11 +35,13 @@ TOOLS = [
          "element_ids": {"type": "array", "items": {"type": "integer"}, "description": "ids"},
          "values": {"type": "object", "description": "name -> value"},
          "dry_run": {"type": "boolean", "description": "preview"}, "preview_token": {"type": "string", "description": "apply"},
+         "allow_delete": {"type": "boolean", "description": "delete guard"},
          "revit_document": {"type": "string", "description": "document"}}}},
     {"name": "delete_elements", "description": "mock delete with review before apply", "annotations": {"readOnlyHint": False, "destructiveHint": True},
      "inputSchema": {"type": "object", "required": ["element_ids"], "properties": {
          "element_ids": {"type": "array", "items": {"type": "integer"}, "description": "ids"},
-         "dry_run": {"type": "boolean", "description": "preview"}, "preview_token": {"type": "string", "description": "apply"}}}},
+         "dry_run": {"type": "boolean", "description": "preview"}, "preview_token": {"type": "string", "description": "apply"},
+         "allow_delete": {"type": "boolean", "description": "delete guard"}}}},
     {"name": "user_edit", "description": "the person edits the model in Revit", "annotations": {"readOnlyHint": False},
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "get_model", "description": "the mock model", "annotations": READ, "inputSchema": {"type": "object", "properties": {}}},
@@ -57,7 +63,7 @@ TOOLS = [
 # --------------------------------------------------------------------------- review before apply (the add-in's contract)
 
 PREVIEW_TOOLS = ("set_parameter", "delete_elements")
-IGNORED = ("dry_run", "preview_token", "revit_document")
+IGNORED = ("dry_run", "preview_token", "revit_document", "allow_delete")
 TTL_S = 15 * 60
 
 
@@ -110,7 +116,8 @@ class Model:
     @classmethod
     def reset(cls):
         cls.elements = {1001: {"category": "Walls", "name": "Wall 1001", "params": {"Comments": None, "Mark": "W1"}},
-                        1002: {"category": "Walls", "name": "Wall 1002", "params": {"Comments": "old", "Mark": "W2"}}}
+                        1002: {"category": "Walls", "name": "Wall 1002", "params": {"Comments": "old", "Mark": "W2"}},
+                        1003: {"category": "Doors", "name": "Door 1003", "params": {"Mark": "D1"}, "host": 1002}}
 
     @classmethod
     def state(cls):
@@ -142,6 +149,10 @@ def plan(name, args):
         base = {"elementId": i, "uniqueId": "u-{}".format(i), "category": e["category"], "name": e["name"]}
         if name == "delete_elements":
             rows.append(dict(base, field="exists", before=True, after=False))
+            for d, de in sorted(Model.elements.items()):   # what Revit deletes with it (doors with their wall)
+                if de.get("host") == i and d not in ids:
+                    rows.append({"elementId": d, "uniqueId": "u-{}".format(d), "category": de["category"], "name": de["name"],
+                                 "field": "exists", "before": True, "after": False})
         else:
             for k, v in values.items():
                 rows.append(dict(base, field=k, before=e["params"].get(k), after=v))
@@ -214,6 +225,20 @@ def model_call(name, args):
         if rolled_back:
             return {"content": [{"type": "text", "text": "Revit rolled the change back, nothing was changed: The parameter Locked is read-only."}],
                     "isError": True}
+        # the delete guard: what goes that the call did not name, and its preview did not show
+        named = set(int(i) for i in args.get("element_ids") or [])
+        reviewed = set(r["elementId"] for r in rows_seen if r["field"] == "exists" and r["after"] is False) if token is not None else set()
+        hidden = [r for r in rows if r["field"] == "exists" and r["after"] is False and r["elementId"] not in named | reviewed]
+        if hidden and args.get("allow_delete") is not True:
+            by_cat = {}
+            for r in hidden:
+                by_cat[r["category"]] = by_cat.get(r["category"], 0) + 1
+            return coded("delete_needs_consent", "{} would also delete {} element(s) that the call did not name. It was rolled back: "
+                         "nothing was changed.".format(name, len(hidden)), True,
+                         "Show the user what would be deleted; only if they agree, call again with allow_delete=true.",
+                         deleted_total=len(hidden), rolled_back=True,
+                         by_category=[{"category": k, "count": v} for k, v in sorted(by_cat.items(), key=lambda kv: (-kv[1], kv[0]))],
+                         deleted=[{k: r[k] for k in ("elementId", "uniqueId", "category", "name")} for r in hidden])
         commit(name, rows)
         body = {"set" if name == "set_parameter" else "deleted": len(rows)}
         if token is not None:
@@ -238,7 +263,7 @@ class Handler(socketserver.StreamRequestHandler):
             if method == "health":
                 result = {"app": "T3LabRevit", "version": "mock", "pid": os.getpid(), "port": self.server.server_address[1],
                           "revit": "mock 2026", "active_document": "mock.rvt", "calls": 0,
-                          "queue": {"busy": False, "waiting": 0}, "capabilities": ["dry_run"],
+                          "queue": {"busy": False, "waiting": 0}, "capabilities": ["dry_run", "delete_guard"],
                           "preview": {"token_ttl_s": TTL_S, "tools": list(PREVIEW_TOOLS)}}
             elif method == "tools/list":
                 result = {"tools": TOOLS}

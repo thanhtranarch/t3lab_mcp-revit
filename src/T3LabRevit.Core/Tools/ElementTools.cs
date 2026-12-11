@@ -172,6 +172,7 @@ namespace T3LabRevit.Core
                         {
                             ["dry_run"] = true, ["types"] = types.Select(t => (object)Rv.TypeLabel(t)).ToList(), ["instances_deleted_with_them"] = instances,
                         };
+                    foreach (ElementId id in ids) c.AskedDeletes.Add(Id.V(id));   // their instances are the delete guard's
                     ICollection<ElementId> deleted = doc.Delete(ids);
                     return new Dictionary<string, object>
                     {
@@ -268,6 +269,7 @@ namespace T3LabRevit.Core
                         ["number"] = s.SheetNumber, ["name"] = s.Name, ["views_on_it"] = s.GetAllPlacedViews().Count,
                     }).ToList();
                     if (a.Bool("dry_run", false)) return new Dictionary<string, object> { ["dry_run"] = true, ["sheets"] = rows };
+                    foreach (ViewSheet s in targets) c.AskedDeletes.Add(Id.V(s.Id));
                     doc.Delete(targets.Select(s => s.Id).ToList());
                     return new Dictionary<string, object> { ["deleted"] = targets.Count, ["sheets"] = rows };
                 }
