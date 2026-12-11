@@ -44,6 +44,8 @@ jobs:
         run: python3 -I tests/test_create_view_kinds.py
       - name: MCP Settings
         run: python3 -I tests/test_settings.py
+      - name: Host descriptor (t3lab-host.json, read by T3Lab Harness)
+        run: python3 -I tests/test_host_descriptor.py
       - name: Package
         run: python3 scripts/package.py
       - uses: actions/upload-artifact@v4
