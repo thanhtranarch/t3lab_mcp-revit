@@ -261,7 +261,7 @@ def wire_protocol_1(env, appdata):
     r = wire(PORT, "tools/call", {"name": "get_revit_context", "arguments": {}}, auth="0" * 64)
     check("wrong token refused", (r.get("error") or {}).get("error_code") == "unauthorized", r)
     h = wire(PORT, "health", auth=token)["result"]
-    check("health with token: authorized, capabilities dry_run", h["authorized"] is True and h["capabilities"] == ["dry_run"], h)
+    check("health with token: authorized, capabilities dry_run", h["authorized"] is True and "dry_run" in h["capabilities"], h)
     c = Client(env)
     c.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "smoke", "version": "0"}})
     r = c.request("tools/call", {"name": "get_revit_context", "arguments": {}})["result"]

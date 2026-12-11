@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "transport": "wire",
   "wire": {
-    "protocol": 0,
+    "protocol": 1,
     "healthApp": "T3LabRevit",
     "hostVersionKey": "revit",
     "documentKey": "active_document",
