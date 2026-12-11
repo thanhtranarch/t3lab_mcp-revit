@@ -16,7 +16,7 @@ How a client finds out:
 
 - **Per tool:** the tool's `inputSchema.properties` lists `dry_run` and `preview_token` (tools/list and
   `bridge/tools_snapshot.json`). This is the source of truth.
-- **Add-in (wire `health`):** `"capabilities": ["dry_run"]` and `"preview": {"token_ttl_s": 900, "tools": [...]}`.
+- **Add-in (wire `health`):** `"capabilities": ["dry_run", …]` and `"preview": {"token_ttl_s": 900, "tools": [...]}`.
   An add-in without review before apply (1.0.0) has no `capabilities`.
 - **MCP `initialize` (bridge):** `capabilities.experimental["t3lab/reviewBeforeApply"]` =
   `{"version": 1, "preview_argument": "dry_run", "apply_argument": "preview_token", "health_capability": "dry_run", ...}`.
@@ -67,7 +67,8 @@ the Undo list. The answer is the tool's own result (what the call would do) plus
 
 The add-in redeems the token and runs the call once, as one Undo step. The answer is the tool's result plus
 `"applied_preview": true`, `changes` (the reviewed rows; created elements with their real ids), `changes_total`,
-`warnings`, `errors` and `effects`.
+`warnings`, `errors`, `effects` and `verify` (each reviewed value read back after the commit, see
+[After every write](#after-every-write)).
 
 The token is opaque (`pv1:` + 64 random hex), kept in memory by the add-in, and:
 
@@ -101,6 +102,46 @@ A refusal is an error result, and nothing ran:
 A call without `dry_run` and `preview_token` runs as before (older clients keep working). The token is how a client
 proves the person saw the change; the add-in does not require it.
 
+## After every write
+
+Every write that changes a model reports what it did and reads the model back after Revit committed it, so the agent can
+say "done" only when the change really landed. Health lists `"write_verify"` in `capabilities`; the bridge's `initialize`
+advertises `capabilities.experimental["t3lab/writeVerify"]`.
+
+- **A write without a token** (and `send_code_to_revit`) adds `model_changes` to its answer:
+
+  ```json
+  {"model_changes": {"effects": {"created": 0, "modified": 1, "deleted": 0}, "deleted_other": 0,
+                     "changes": [{"elementId": 1002, "uniqueId": "…", "category": "Walls", "name": "…", "field": "Comments", "before": "old", "after": "Checked"}],
+                     "changes_total": 1,
+                     "verify": {"checked": 1, "matched": 1, "mismatched": [], "outcome": "verified"}}}
+  ```
+
+  `changes` has the same rows as a preview, at most 200 (`changes_total` counts them all): created elements
+  (`exists false → true`), each changed value of the `element_ids` the call names, the named elements it deleted
+  (`exists true → false`), and other elements Revit changed as `field: "modified"` without values. `effects.deleted`
+  counts the named elements; `deleted_other` counts what else went (joins, Revit's helpers). The delete guard has already
+  refused a hidden delete of the user's elements unless `allow_delete` was given ([delete-guard.md](delete-guard.md)).
+- **An apply by `preview_token`** adds `verify` next to its `changes`.
+
+`verify` compares what the write meant to leave with the model after the commit:
+
+| Write | Compared |
+|---|---|
+| apply by token | every reviewed value (`after` of each row; `exists false` for each delete) |
+| without a token | the values the call changed on the named elements, read just before the commit (after a regeneration); the elements its result names in `element_ids` still exist, at the same `Location` |
+| `send_code_to_revit` | nothing (`not_checked`): its code opens its own transactions |
+
+```json
+{"checked": 3, "matched": 2, "outcome": "partial",
+ "mismatched": [{"id": "1001", "uniqueId": "…", "field": "Length", "expected": 4000, "actual": 3000}]}
+```
+
+`outcome`: `verified` = every checked value landed; `partial` = Revit changed or dropped something at the commit (a join
+kept a wall's end, a constraint won, a created element was merged away); `not_checked` = nothing to compare.
+`mismatched` lists at most 200; `checked` and `matched` count them all. Values are compared as the change rows show them
+(tool units); a field that is missing counts as empty.
+
 ## Deletes
 
 A dry run lists every element the call deletes, dependents included (`exists true → false`). Applying its token deletes
@@ -111,5 +152,7 @@ those and nothing else: anything more is refused by the delete guard ([delete-gu
 CI builds every Revit year and runs `tests/preview_test` and `tests/smoke_bridge.py`, none with Revit. NEEDS VERIFICATION
 in Revit: that `DocumentChanged` is raised for the transaction committed inside the TransactionGroup (the change list
 relies on it; `element_ids` named in the call are compared even without it), that the roll back leaves no Undo entry, and
-that the change list of each of the 18 tools reads well. The run inside Revit is
-[`revit-test-checklist.md`](revit-test-checklist.md); its results go in `docs/revit-test-results/`.
+that the change list of each of the 18 tools reads well. After every write: that reading the values inside the transaction
+(after `Regenerate`) and again after the commit catches what Revit's failure handling and joins change, and that
+`model_changes` stays fast on a write that touches thousands of elements.
+The run inside Revit is [`revit-test-checklist.md`](revit-test-checklist.md); its results go in `docs/revit-test-results/`.

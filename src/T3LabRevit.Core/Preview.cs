@@ -162,22 +162,7 @@ namespace T3LabRevit.Core
             {
                 Element el = doc.GetElement(Id.Make(kv.Key));
                 if (el == null) continue;
-                Dictionary<string, Field> before = Fields(el);
-                bool any = false;
-                foreach (KeyValuePair<string, Field> f in kv.Value)
-                {
-                    before.TryGetValue(f.Key, out Field b);
-                    if (b != null && b.Key == f.Value.Key) continue;
-                    any = true;
-                    rows.Add(Row(el, kv.Key, f.Key, b?.Value, f.Value.Value, f.Value.Unit ?? b?.Unit));
-                }
-                foreach (KeyValuePair<string, Field> b in before)
-                {
-                    if (kv.Value.ContainsKey(b.Key)) continue;
-                    any = true;
-                    rows.Add(Row(el, kv.Key, b.Key, b.Value.Value, null, b.Value.Unit));
-                }
-                if (any) modified++;
+                if (Diff(el, kv.Key, Fields(el), kv.Value, rows)) modified++;
             }
             // more modified elements than compared one by one: listed without their values
             foreach (long v in cap.Modified.Where(v => !after.ContainsKey(v) && !cap.Added.Contains(v) && !cap.Deleted.Contains(v)))
@@ -278,7 +263,211 @@ namespace T3LabRevit.Core
             answer["warnings"] = Warnings(ctx);
             answer["errors"] = Failed(answer);
             answer["effects"] = Effects(created.Count, stored.Modified, stored.Deleted);
+            // read back what the user reviewed: did each value land as the dry run showed it?
+            answer["verify"] = WriteCheck.Compare(Reviewed(stored.Rows), Reader(doc));
             return answer;
+        }
+
+        /// <summary>
+        /// What the reviewed rows promise: every value as the dry run showed it after the call, and the deleted elements gone.
+        /// Rows without values ("modified", more elements than were compared) promise nothing one by one.
+        /// </summary>
+        static IEnumerable<WriteCheck.Expect> Reviewed(List<Dictionary<string, object>> rows)
+        {
+            foreach (Dictionary<string, object> r in rows ?? new List<Dictionary<string, object>>())
+            {
+                if (!(r.TryGetValue("field", out object f) && f is string field) || field == WriteCheck.ModifiedField) continue;
+                if (!(r.TryGetValue("elementId", out object idv) && idv is long id)) continue;
+                r.TryGetValue("uniqueId", out object uid);
+                r.TryGetValue("after", out object after);
+                yield return new WriteCheck.Expect
+                {
+                    Id = id,
+                    UniqueId = uid as string,
+                    Field = field,
+                    Expected = new WriteCheck.Value { Shown = after, Key = Json.Write(after) },
+                };
+            }
+        }
+
+        // ---------------------------------------------------------------- after every direct write (no preview_token)
+
+        /// <summary>The health capability: every write answers model_changes, and an apply by token answers verify.</summary>
+        public const string VerifyCapability = "write_verify";
+
+        /// <summary>Rows in one direct write's answer (changes_total counts them all): the agent reads it after every write.</summary>
+        const int MaxRecordRows = 200;
+
+        /// <summary>Who an element was, kept from before the call: a deleted element can no longer say.</summary>
+        sealed class Who
+        {
+            public string UniqueId, Category, Name;
+
+            public static Who Of(Element el) => new Who { UniqueId = Safe(() => el.UniqueId), Category = Safe(() => el.Category?.Name), Name = Rv.SafeName(el) };
+        }
+
+        /// <summary>
+        /// A write without preview_token (docs/review-before-apply.md, "After every write"). The call runs as before, one Undo
+        /// step; its answer gets model_changes: {effects, changes, changes_total, deleted_other, verify}.
+        ///
+        /// - changes: created elements (exists false → true), the element_ids the call names (each changed value, before →
+        ///   after, or exists true → false when it went), and other elements Revit changed ("modified", without values).
+        /// - effects.deleted counts the named elements only; deleted_other counts what else went (Revit's joins and helpers;
+        ///   the delete guard has already refused a hidden delete of the user's elements unless allow_delete was given).
+        /// - verify: the values the call left just before the commit (after a regeneration), compared with the model after
+        ///   it, for the values the call changed on the named elements and for the elements its result names (element_ids:
+        ///   they still exist, and where they are). A call with its own transactions (send_code_to_revit) is not_checked.
+        /// </summary>
+        public static object Record(ToolContext ctx, ToolDef def, Args args, bool ownTransactions)
+        {
+            Document doc = ctx.Doc;
+            var named = new List<long>();
+            try { named.AddRange(args.Ids("element_ids").Select(Id.V).Distinct().Take(MaxCompared)); }
+            catch (ToolError) { }
+            var before = new Dictionary<long, Dictionary<string, Field>>();
+            var who = new Dictionary<long, Who>();
+            foreach (long v in named)
+            {
+                Element el = doc.GetElement(Id.Make(v));
+                if (el == null) continue;
+                before[v] = Fields(el);
+                who[v] = Who.Of(el);
+            }
+
+            // null value: the call deleted it
+            var intended = new Dictionary<long, Dictionary<string, Field>>();
+            var cap = new Capture { Doc = doc, DryRun = false };
+            _capture = cap;
+            object result;
+            try
+            {
+                if (ownTransactions) result = def.Handler(ctx, args);
+                else result = Rpc.InTransaction(ctx, def.Title, () =>
+                {
+                    object r = def.Handler(ctx, args);
+                    try { doc.Regenerate(); }
+                    catch (Exception) { }
+                    foreach (long v in named.Concat(ResultIds(r)).Distinct().Take(MaxCompared))
+                    {
+                        Element el = doc.GetElement(Id.Make(v));
+                        intended[v] = el == null ? null : Fields(el);
+                        if (el != null && !who.ContainsKey(v)) who[v] = Who.Of(el);
+                    }
+                    return r;
+                });
+            }
+            finally
+            {
+                if (_capture == cap) _capture = null;
+            }
+
+            var rows = new List<Dictionary<string, object>>();
+            int created = 0, modified = 0, deleted = 0;
+            foreach (long v in cap.Added)
+            {
+                Element el = doc.GetElement(Id.Make(v));
+                if (el?.Category == null) continue;   // sketch planes, internal helpers
+                created++;
+                rows.Add(Row(el, v, WriteCheck.ExistsField, false, true, null));
+            }
+            foreach (KeyValuePair<long, Dictionary<string, Field>> kv in before)
+            {
+                Element el = doc.GetElement(Id.Make(kv.Key));
+                if (el == null)
+                {
+                    deleted++;
+                    rows.Add(RowOf(kv.Key, who[kv.Key], WriteCheck.ExistsField, true, false, null));
+                    continue;
+                }
+                Dictionary<string, Field> now = Fields(el);
+                if (Diff(el, kv.Key, kv.Value, now, rows)) modified++;
+            }
+            foreach (long v in cap.Modified.Where(v => !before.ContainsKey(v) && !cap.Added.Contains(v) && !cap.Deleted.Contains(v)))
+            {
+                Element el = doc.GetElement(Id.Make(v));
+                if (el?.Category == null) continue;
+                modified++;
+                rows.Add(Row(el, v, WriteCheck.ModifiedField, null, null, null));
+            }
+            int deletedOther = cap.Deleted.Count(v => !before.ContainsKey(v));
+
+            // what the call meant to leave: the values it changed on the named elements, and the elements its result names
+            var uids = who.ToDictionary(k => k.Key, k => k.Value.UniqueId);
+            var expect = new List<WriteCheck.Expect>();
+            if (!ownTransactions)
+            {
+                expect.AddRange(WriteCheck.Changed(Check(before), Check(intended.Where(k => before.ContainsKey(k.Key))), uids));
+                foreach (KeyValuePair<long, Dictionary<string, Field>> kv in intended.Where(k => !before.ContainsKey(k.Key) && k.Value != null))
+                {
+                    uids.TryGetValue(kv.Key, out string uid);
+                    expect.Add(new WriteCheck.Expect { Id = kv.Key, UniqueId = uid, Field = WriteCheck.ExistsField, Expected = new WriteCheck.Value { Shown = true, Key = "true" } });
+                    if (kv.Value.TryGetValue("Location", out Field loc))
+                        expect.Add(new WriteCheck.Expect { Id = kv.Key, UniqueId = uid, Field = "Location", Expected = new WriteCheck.Value { Shown = loc.Value, Key = loc.Key } });
+                }
+            }
+
+            var answer = result as Dictionary<string, object> ?? new Dictionary<string, object>();
+            if (result != null && !(result is Dictionary<string, object>)) answer["result"] = result;
+            answer["model_changes"] = new Dictionary<string, object>
+            {
+                ["effects"] = Effects(created, modified, deleted),
+                ["deleted_other"] = deletedOther,
+                ["changes"] = rows.Take(MaxRecordRows).Cast<object>().ToList(),
+                ["changes_total"] = rows.Count,
+                ["verify"] = WriteCheck.Compare(expect, Reader(doc)),
+            };
+            return answer;
+        }
+
+        /// <summary>The changed values of one element as rows (before → after); true when anything changed.</summary>
+        static bool Diff(Element el, long id, Dictionary<string, Field> before, Dictionary<string, Field> after, List<Dictionary<string, object>> rows)
+        {
+            bool any = false;
+            foreach (KeyValuePair<string, Field> f in after)
+            {
+                before.TryGetValue(f.Key, out Field b);
+                if (b != null && b.Key == f.Value.Key) continue;
+                any = true;
+                rows.Add(Row(el, id, f.Key, b?.Value, f.Value.Value, f.Value.Unit ?? b?.Unit));
+            }
+            foreach (KeyValuePair<string, Field> b in before)
+            {
+                if (after.ContainsKey(b.Key)) continue;
+                any = true;
+                rows.Add(Row(el, id, b.Key, b.Value.Value, null, b.Value.Unit));
+            }
+            return any;
+        }
+
+        /// <summary>The element_ids a tool's result names (created or changed elements), as ids.</summary>
+        static IEnumerable<long> ResultIds(object result)
+        {
+            var ids = new List<long>();
+            if (!(result is Dictionary<string, object> d) || !d.TryGetValue("element_ids", out object x) || x is string || !(x is System.Collections.IEnumerable items))
+                return ids;
+            foreach (object item in items)
+            {
+                try { ids.Add(Convert.ToInt64(item, System.Globalization.CultureInfo.InvariantCulture)); }
+                catch (Exception) { }
+            }
+            return ids;
+        }
+
+        /// <summary>An element's values now, for WriteCheck; null when it no longer exists.</summary>
+        static Func<long, IDictionary<string, WriteCheck.Value>> Reader(Document doc) => id =>
+        {
+            Element el = doc.GetElement(Id.Make(id));
+            return el == null ? null : Check(Fields(el));
+        };
+
+        static IDictionary<string, WriteCheck.Value> Check(Dictionary<string, Field> fields) =>
+            fields?.ToDictionary(f => f.Key, f => new WriteCheck.Value { Shown = f.Value.Value, Key = f.Value.Key }, StringComparer.Ordinal);
+
+        static IDictionary<long, IDictionary<string, WriteCheck.Value>> Check(IEnumerable<KeyValuePair<long, Dictionary<string, Field>>> byId)
+        {
+            var d = new Dictionary<long, IDictionary<string, WriteCheck.Value>>();
+            foreach (KeyValuePair<long, Dictionary<string, Field>> kv in byId) d[kv.Key] = Check(kv.Value);
+            return d;
         }
 
         // ---------------------------------------------------------------- rows
@@ -294,6 +483,23 @@ namespace T3LabRevit.Core
                 ["uniqueId"] = Safe(() => el.UniqueId),
                 ["category"] = Safe(() => el.Category?.Name),
                 ["name"] = Rv.SafeName(el),
+                ["field"] = field,
+                ["before"] = before,
+                ["after"] = after,
+            };
+            if (unit != null) r["unit"] = unit;
+            return r;
+        }
+
+        /// <summary>A row of an element that is no longer in the model, from what it was before the call.</summary>
+        static Dictionary<string, object> RowOf(long id, Who w, string field, object before, object after, string unit)
+        {
+            var r = new Dictionary<string, object>
+            {
+                ["elementId"] = id,
+                ["uniqueId"] = w?.UniqueId,
+                ["category"] = w?.Category,
+                ["name"] = w?.Name,
                 ["field"] = field,
                 ["before"] = before,
                 ["after"] = after,

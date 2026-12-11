@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Review before apply without the host (src/T3LabRevit.Core/PreviewTokens.cs): argument hash, model change counter,
-       token store, and the delete guard's consent rules (DeleteConsent.cs). No Revit API, so it runs anywhere. From the repo root: dotnet run, project tests/preview_test. -->
+       token store, the delete guard's consent rules (DeleteConsent.cs), and the read-back after a write (WriteCheck.cs). No Revit API, so it runs anywhere. From the repo root: dotnet run, project tests/preview_test. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
@@ -13,5 +13,6 @@
     <Compile Include="Test.cs" />
     <Compile Include="../../src/T3LabRevit.Core/PreviewTokens.cs" />
     <Compile Include="../../src/T3LabRevit.Core/DeleteConsent.cs" />
+    <Compile Include="../../src/T3LabRevit.Core/WriteCheck.cs" />
   </ItemGroup>
 </Project>

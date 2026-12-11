@@ -234,6 +234,11 @@ preview. A call without a token runs as before. `health` reports `"capabilities"
 `delete_needs_consent` with the count, the categories and the elements, in every mode of every client. An apply by
 `preview_token` may delete what its preview showed. [docs/delete-guard.md](docs/delete-guard.md). **NEEDS VERIFICATION in Revit.**
 
+**After every write.** Every write answers `model_changes` (what was created, changed and deleted) and reads the model back
+after Revit committed it: `verify.outcome` is `verified` when every value landed, `partial` when Revit changed or dropped
+something (with element, field, expected and actual), `not_checked` for `send_code_to_revit`. An apply by `preview_token`
+reads back what was reviewed. [docs/review-before-apply.md](docs/review-before-apply.md#after-every-write). **NEEDS VERIFICATION in Revit.**
+
 ## Commands: ribbon buttons, command line, MCP tools
 
 Everything you can do in Revit also works from a shell (`B` = `python -I "%APPDATA%\T3LabRevit\bridge.py"`) and, except what only you may do, from an AI app over MCP.

@@ -15,6 +15,9 @@ PreviewTokens.cs), the model and its change counter, single use, 15 minutes.
 Delete guard (docs/delete-guard.md): door 1003 is hosted in wall 1002, so deleting 1002 deletes the door too. A delete that
 takes elements the call did not name answers delete_needs_consent (nothing changed) unless allow_delete=true or a
 preview_token applies a dry run that showed them.
+
+After every write: a direct write answers model_changes (effects, changes, changes_total, deleted_other, verify) and an
+apply by token answers verify. Wall 1002 is joined: a Length set on it is put back at the commit, so verify is partial.
 """
 
 import copy
@@ -178,6 +181,36 @@ def effects(name, rows):
     return {"created": 0, "modified": len(rows) if name == "set_parameter" else 0, "deleted": len(rows) if name == "delete_elements" else 0}
 
 
+def land(name, rows):
+    """What Revit does at the commit that the call did not: a joined wall keeps its length."""
+    for r in rows:
+        if name == "set_parameter" and r["elementId"] == 1002 and r["field"] == "Length":
+            Model.elements[1002]["params"]["Length"] = r["before"]
+
+
+def verify(rows):
+    """= WriteCheck.Compare: each value read back after the commit."""
+    checked, matched, mismatched = 0, 0, []
+    for r in rows:
+        if r["field"] == "modified":
+            continue
+        e = Model.elements.get(r["elementId"])
+        if r["field"] == "exists":
+            actual = e is not None
+        elif e is None:
+            actual = "(element no longer exists)"
+        else:
+            actual = e["params"].get(r["field"])
+        checked += 1
+        if actual == r["after"]:
+            matched += 1
+        elif len(mismatched) < 200:
+            mismatched.append({"id": str(r["elementId"]), "uniqueId": r["uniqueId"], "field": r["field"],
+                               "expected": r["after"], "actual": actual})
+    outcome = "not_checked" if checked == 0 else "verified" if matched == checked else "partial"
+    return {"checked": checked, "matched": matched, "mismatched": mismatched, "outcome": outcome}
+
+
 def model_call(name, args):
     """A tools/call on the model, or None when the tool is not one of the model's."""
     args = dict(args or {})
@@ -240,10 +273,15 @@ def model_call(name, args):
                          by_category=[{"category": k, "count": v} for k, v in sorted(by_cat.items(), key=lambda kv: (-kv[1], kv[0]))],
                          deleted=[{k: r[k] for k in ("elementId", "uniqueId", "category", "name")} for r in hidden])
         commit(name, rows)
+        land(name, rows)
         body = {"set" if name == "set_parameter" else "deleted": len(rows)}
         if token is not None:
             body.update(applied_preview=True, changes=rows, changes_total=len(rows), errors=errors, warnings=warnings,
-                        effects=effects(name, rows))
+                        effects=effects(name, rows), verify=verify(rows))
+        else:
+            named_rows = [r for r in rows if r["elementId"] in named]
+            body["model_changes"] = {"effects": effects(name, named_rows), "deleted_other": len(rows) - len(named_rows),
+                                     "changes": rows[:200], "changes_total": len(rows), "verify": verify(named_rows)}
         return ok(body)
 
 
@@ -263,7 +301,7 @@ class Handler(socketserver.StreamRequestHandler):
             if method == "health":
                 result = {"app": "T3LabRevit", "version": "mock", "pid": os.getpid(), "port": self.server.server_address[1],
                           "revit": "mock 2026", "active_document": "mock.rvt", "calls": 0,
-                          "queue": {"busy": False, "waiting": 0}, "capabilities": ["dry_run", "delete_guard"],
+                          "queue": {"busy": False, "waiting": 0}, "capabilities": ["dry_run", "delete_guard", "write_verify"],
                           "preview": {"token_ttl_s": TTL_S, "tools": list(PREVIEW_TOOLS)}}
             elif method == "tools/list":
                 result = {"tools": TOOLS}

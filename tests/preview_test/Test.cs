@@ -128,6 +128,61 @@ static class Test
         Check(ArgsHash.Of(D("element_ids", new object[] { 1 }, "allow_delete", true)) == ArgsHash.Of(D("element_ids", new object[] { 1 })),
             "allow_delete is not part of the argument hash");
 
+        // 5 after every write (WriteCheck.cs): what was meant to land, read back
+        WriteCheck.Value V(object shown, string key) => new WriteCheck.Value { Shown = shown, Key = key };
+        var model = new Dictionary<long, IDictionary<string, WriteCheck.Value>>
+        {
+            [10] = new Dictionary<string, WriteCheck.Value> { ["Mark"] = V("A", "\"A\""), ["Length"] = V(3000.0, "3000") },
+            [11] = new Dictionary<string, WriteCheck.Value> { ["Mark"] = V("B", "\"B\"") },
+        };
+        Func<long, IDictionary<string, WriteCheck.Value>> read = id => model.TryGetValue(id, out IDictionary<string, WriteCheck.Value> v) ? v : null;
+        var expected = new List<WriteCheck.Expect>
+        {
+            new WriteCheck.Expect { Id = 10, UniqueId = "u-10", Field = "Mark", Expected = V("A", "\"A\"") },
+            new WriteCheck.Expect { Id = 10, UniqueId = "u-10", Field = "Length", Expected = V(3500.0, "3500") },
+            new WriteCheck.Expect { Id = 11, Field = WriteCheck.ExistsField, Expected = V(true, "true") },
+            new WriteCheck.Expect { Id = 12, Field = WriteCheck.ExistsField, Expected = V(false, "false") },
+            new WriteCheck.Expect { Id = 13, UniqueId = "u-13", Field = WriteCheck.ExistsField, Expected = V(true, "true") },
+            new WriteCheck.Expect { Id = 11, Field = WriteCheck.ModifiedField },
+        };
+        Dictionary<string, object> verify = WriteCheck.Compare(expected, read);
+        var mism = (List<object>)verify["mismatched"];
+        Check((int)verify["checked"] == 5 && (int)verify["matched"] == 3 && (string)verify["outcome"] == "partial",
+            "verify: 5 checked (a modified row checks nothing), 3 landed, partial");
+        var m0 = (Dictionary<string, object>)mism[0];
+        Check((string)m0["id"] == "10" && (string)m0["uniqueId"] == "u-10" && (string)m0["field"] == "Length" && (double)m0["expected"] == 3500.0
+            && (double)m0["actual"] == 3000.0, "verify: a value Revit put back is a mismatch, with expected and actual");
+        var m1 = (Dictionary<string, object>)mism[1];
+        Check((string)m1["id"] == "13" && (string)m1["field"] == "exists" && (bool)m1["expected"] && !(bool)m1["actual"],
+            "verify: a created element that is gone after the commit (a join took it) is a mismatch");
+        Check((string)WriteCheck.Compare(expected.Take(1), read)["outcome"] == "verified", "verify: all landed, verified");
+        Check((string)WriteCheck.Compare(new List<WriteCheck.Expect>(), read)["outcome"] == "not_checked"
+            && (int)WriteCheck.Compare(null, read)["checked"] == 0, "verify: nothing to check, not_checked");
+        Check((string)WriteCheck.Compare(new[] { new WriteCheck.Expect { Id = 99, Field = "Mark", Expected = V("A", "\"A\"") } }, read)["outcome"] == "partial",
+            "verify: a value on an element that no longer exists did not land");
+        Check((string)WriteCheck.Compare(new[] { new WriteCheck.Expect { Id = 11, Field = "Comments", Expected = V(null, "null") } }, read)["outcome"] == "verified",
+            "verify: a value meant to be empty matches a missing field");
+        var bigOff = new List<WriteCheck.Expect>();
+        for (int i = 0; i < 300; i++) bigOff.Add(new WriteCheck.Expect { Id = 10, Field = "Mark", Expected = V("Z", "\"Z\"") });
+        Dictionary<string, object> big = WriteCheck.Compare(bigOff, read);
+        Check((int)big["checked"] == 300 && ((List<object>)big["mismatched"]).Count == WriteCheck.MaxMismatched, "verify: at most MaxMismatched listed, checked counts all");
+
+        var before = new Dictionary<long, IDictionary<string, WriteCheck.Value>>
+        {
+            [10] = new Dictionary<string, WriteCheck.Value> { ["Mark"] = V("A", "\"A\""), ["Length"] = V(3000.0, "3000") },
+            [11] = new Dictionary<string, WriteCheck.Value> { ["Mark"] = V("B", "\"B\"") },
+        };
+        var intended = new Dictionary<long, IDictionary<string, WriteCheck.Value>>
+        {
+            [10] = new Dictionary<string, WriteCheck.Value> { ["Mark"] = V("A", "\"A\""), ["Length"] = V(3500.0, "3500"), ["Comments"] = V("x", "\"x\"") },
+            [11] = null,
+            [14] = new Dictionary<string, WriteCheck.Value> { ["Mark"] = V("N", "\"N\"") },
+        };
+        List<WriteCheck.Expect> changed = WriteCheck.Changed(before, intended, new Dictionary<long, string> { [10] = "u-10" });
+        Check(changed.Count == 3 && changed[0].Field == "Comments" && changed[1].Field == "Length" && changed[0].UniqueId == "u-10"
+            && changed[2].Id == 11 && changed[2].Field == "exists" && changed[2].Expected.Key == "false",
+            "expected values: only what the call changed, and a delete as exists false (elements not there before are left out)");
+
         Console.WriteLine(_fail == 0 ? "all ok" : _fail + " failure(s)");
         return _fail;
     }
