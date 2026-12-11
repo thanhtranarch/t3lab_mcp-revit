@@ -618,6 +618,47 @@
    }
   },
   {
+   "name": "read_back",
+   "title": "Read back changes",
+   "description": "The current value of given fields of elements, exactly as change rows show them (tool units; field exists = whether the element is in the model). Find elements by unique_id (stays the same across sessions) or element_id. For a client whose apply timed out: compare each value with the after of the row it reviewed. At most 2000 items.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "unique_id": {
+         "type": "string"
+        },
+        "element_id": {
+         "type": "integer"
+        },
+        "field": {
+         "type": "string"
+        }
+       }
+      },
+      "description": "Elements (unique_id or element_id) and the field of each to read"
+     },
+     "revit_document": {
+      "type": "string",
+      "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
+     }
+    },
+    "required": [
+     "items"
+    ]
+   },
+   "annotations": {
+    "title": "Read back changes",
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
    "name": "get_element_info",
    "title": "Element details",
    "description": "Everything about up to 50 elements: category, family, type, level, location, bounding box, host, workset, phase, group, and all parameters (instance; type ones too with include_type=true). Use parameter names from here in set_parameter.",

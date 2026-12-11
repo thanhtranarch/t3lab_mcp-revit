@@ -318,6 +318,11 @@ def review_before_apply(env, cli):
     r, a = call("set_parameter", {"element_ids": [1002], "values": {"Mark": "W2b"}, "preview_token": p["preview_token"]})
     check("an apply by token reads back what was reviewed: verify verified", a.get("verify", {}).get("outcome") == "verified"
           and a["verify"].get("checked") == 1, a)
+    r, rb = call("read_back", {"items": [{"unique_id": "u-1002", "field": "Mark"}, {"unique_id": "u-1001", "field": "exists"},
+                                         {"unique_id": "u-1002", "field": "Nope"}]})
+    check("read_back: current values by unique_id, a deleted element does not exist, an unknown field is null",
+          not r.get("isError") and [(x["field"], x["exists"], x["value"]) for x in rb.get("items", [])]
+          == [("Mark", True, "W2b"), ("exists", False, False), ("Nope", True, None)], rb)
 
     # 6 delete guard: door 1003 is hosted in wall 1002
     check("every write tool lists allow_delete", "allow_delete" in listed["delete_elements"]["inputSchema"]["properties"], listed["delete_elements"])

@@ -19,7 +19,7 @@ AI app ──stdio MCP──> bridge.py (%APPDATA%\T3LabRevit) ──TCP 127.0.0
 | Data folder | `%APPDATA%\T3LabRevit` |
 | Environment variables | `T3LABREVIT_*` |
 | Units | mm, m², m³, degrees; elements by integer id |
-| Tools | 69 (67 in Revit, 2 in the bridge) |
+| Tools | 70 (68 in Revit, 2 in the bridge) |
 
 Part of the T3Lab MCP family. All five share one bridge design, MCP Settings, the T3Lab Agent Bar and version 1.0.0:
 
@@ -237,7 +237,8 @@ preview. A call without a token runs as before. `health` reports `"capabilities"
 **After every write.** Every write answers `model_changes` (what was created, changed and deleted) and reads the model back
 after Revit committed it: `verify.outcome` is `verified` when every value landed, `partial` when Revit changed or dropped
 something (with element, field, expected and actual), `not_checked` for `send_code_to_revit`. An apply by `preview_token`
-reads back what was reviewed. [docs/review-before-apply.md](docs/review-before-apply.md#after-every-write). **NEEDS VERIFICATION in Revit.**
+reads back what was reviewed. When an apply times out, `read_back` gives the current value of each reviewed row by
+`uniqueId`, so a client can see which changes landed. [docs/review-before-apply.md](docs/review-before-apply.md#after-every-write). **NEEDS VERIFICATION in Revit.**
 
 ## Commands: ribbon buttons, command line, MCP tools
 
