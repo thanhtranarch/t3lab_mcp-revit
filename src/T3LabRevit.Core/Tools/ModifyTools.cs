@@ -113,6 +113,7 @@ namespace T3LabRevit.Core
             List<Element> els = Rv.GetMany(doc, ids);
             var byCategory = els.GroupBy(e => e.Category?.Name ?? "(none)").ToDictionary(g => g.Key, g => (object)g.Count());
             // dry_run is review before apply (Preview.cs): this runs, then the whole call is rolled back
+            foreach (ElementId id in ids) c.AskedDeletes.Add(Id.V(id));   // what goes with them is the delete guard's (DeleteGuard.cs)
             ICollection<ElementId> deleted = doc.Delete(ids);
             return new Dictionary<string, object>
             {

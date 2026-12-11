@@ -1,8 +1,9 @@
 // Review before apply without the host: canonical argument hash, model change counter, preview tokens (single use,
-// expiry, bound to tool / arguments / model / model state, capacity).
+// expiry, bound to tool / arguments / model / model state, capacity), and the delete guard's consent rules.
 // dotnet run --project tests/preview_test   (exit code = number of failures)
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 using T3LabRevit.Core;
 
@@ -94,6 +95,38 @@ static class Test
         Check(store.Redeem(k.Token, "x", h, "closed", docs.Current("closed"), out _) == PreviewRefusal.DocumentChanged, "model closed: its tokens are stale");
 
         Check(PreviewTokens.Reason(PreviewRefusal.DocumentChanged) == "model_changed" && PreviewTokens.Reason(PreviewRefusal.Used) == "already_used", "reason words");
+
+        // 4 delete guard (DeleteConsent.cs): what goes without being asked
+        var asked = new HashSet<long> { 2001 };
+        var reviewed = new HashSet<long> { 2003 };
+        Check(DeleteConsent.Unasked(new long[] { 2001, 2002, 2003, 2002 }, asked, reviewed, false).SequenceEqual(new long[] { 2002 }),
+            "hidden delete: not named, not previewed, once");
+        Check(DeleteConsent.Unasked(new long[] { 2001, 2002 }, asked, null, true).Count == 0, "allow_delete allows them all");
+        Check(DeleteConsent.Unasked(new long[] { 2001 }, asked, null, false).Count == 0, "what the call named is not hidden");
+        Check(DeleteConsent.Unasked(new long[] { 2003 }, new HashSet<long>(), reviewed, false).Count == 0, "what its preview showed is not hidden");
+        Check(DeleteConsent.Unasked(new long[] { 5, 4 }, null, null, false).SequenceEqual(new long[] { 4, 5 }), "no names, no preview: all hidden, sorted");
+        var items = new List<DeleteConsent.Item>
+        {
+            new DeleteConsent.Item { Id = 1, UniqueId = "u-1", Category = "Doors", Name = "D1" },
+            new DeleteConsent.Item { Id = 2, Category = "Doors", Name = "D2" },
+            new DeleteConsent.Item { Id = 3, Category = "Windows", Name = "W1" },
+            new DeleteConsent.Item { Id = 4, Category = null, Name = null },
+        };
+        Dictionary<string, object> details = DeleteConsent.Details(items);
+        var cats = (List<object>)details["by_category"];
+        Check((int)details["deleted_total"] == 4 && cats.Count == 3 && (string)((Dictionary<string, object>)cats[0])["category"] == "Doors"
+            && (int)((Dictionary<string, object>)cats[0])["count"] == 2, "details: total, categories most first");
+        Check(((List<object>)details["deleted"]).Count == 4, "details: the elements");
+        Check((string)((Dictionary<string, object>)((List<object>)details["deleted"])[0])["uniqueId"] == "u-1", "details: each element keeps its uniqueId");
+        Check(DeleteConsent.Summary(items) == "4 elements (2 Doors, 1 (no category), 1 Windows)", "summary line: " + DeleteConsent.Summary(items));
+        var many = new List<DeleteConsent.Item>();
+        for (int i = 0; i < 250; i++) many.Add(new DeleteConsent.Item { Id = i, Category = "Walls" });
+        Check(((List<object>)DeleteConsent.Details(many)["deleted"]).Count == DeleteConsent.MaxListed
+            && (int)DeleteConsent.Details(many)["deleted_total"] == 250, "details: at most MaxListed elements, total counts all");
+        var ex = new DeleteNeedsConsentException("delete_elements", items.Take(2).ToList());
+        Check(ex.Message.Contains("2 elements (2 Doors)") && ex.Message.Contains("nothing was changed"), "refusal message");
+        Check(ArgsHash.Of(D("element_ids", new object[] { 1 }, "allow_delete", true)) == ArgsHash.Of(D("element_ids", new object[] { 1 })),
+            "allow_delete is not part of the argument hash");
 
         Console.WriteLine(_fail == 0 ? "all ok" : _fail + " failure(s)");
         return _fail;

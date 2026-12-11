@@ -35,6 +35,13 @@ namespace T3LabRevit.Core
         public readonly List<string> Warnings = new List<string>();
         /// <summary>The same warnings with the elements Revit names in each (the change list of a dry run shows them).</summary>
         public readonly List<KeyValuePair<string, List<long>>> WarningItems = new List<KeyValuePair<string, List<long>>>();
+        /// <summary>
+        /// Elements the call was asked to delete (delete_elements names them, a delete action names its types or sheets, purge
+        /// deletes what is unused). The delete guard (DeleteGuard.cs) lets those go; anything else deleted needs allow_delete.
+        /// </summary>
+        public readonly HashSet<long> AskedDeletes = new HashSet<long>();
+        /// <summary>An apply by preview_token: the deletes its dry run showed (they were reviewed). Null for any other call.</summary>
+        public HashSet<long> ReviewedDeletes;
 
         /// <summary>The model's active view, or null in a model that is not the active one (tools then need a view argument).</summary>
         public View ActiveView => UiDoc?.ActiveView;
@@ -183,16 +190,27 @@ namespace T3LabRevit.Core
             "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, " +
             "nothing changed) when the model changed since the preview";
 
+        /// <summary>
+        /// The delete guard's argument (DeleteGuard.cs, docs/delete-guard.md), added to every write tool (scripts/gen_tools_snapshot.py
+        /// adds the same). The name is DeleteConsent.AllowArg.
+        /// </summary>
+        public const string AllowDeleteArg = "allow_delete";
+
+        const string AllowDeleteDescription =
+            "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it " +
+            "does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing";
+
         /// <summary>The tools that take dry_run + preview_token (health lists them; the Harness stages exactly these).</summary>
         public static IEnumerable<string> PreviewTools => All.Where(t => t.Preview).Select(t => t.Name);
 
         /// <summary>
-        /// The schema as tools/list shows it: plus revit_document for Any tools, plus dry_run / preview_token for Preview tools.
+        /// The schema as tools/list shows it: plus revit_document for Any tools, plus dry_run / preview_token for Preview tools,
+        /// plus allow_delete for Write tools.
         /// A copy: the stored schema is shared, never changed.
         /// </summary>
         static Dictionary<string, object> Advertised(ToolDef t)
         {
-            if (!TakesPin(t) && !t.Preview) return t.Schema;
+            if (!TakesPin(t) && !t.Preview && t.Kind != ToolKind.Write) return t.Schema;
             var copy = new Dictionary<string, object>(t.Schema);
             var props = t.Schema.TryGetValue("properties", out object p) && p is Dictionary<string, object> d
                 ? new Dictionary<string, object>(d) : new Dictionary<string, object>();
@@ -201,6 +219,7 @@ namespace T3LabRevit.Core
                 props[DryRunArg] = new Dictionary<string, object> { ["type"] = "boolean", ["description"] = DryRunDescription };
                 props[PreviewTokenArg] = new Dictionary<string, object> { ["type"] = "string", ["description"] = PreviewTokenDescription };
             }
+            if (t.Kind == ToolKind.Write) props[AllowDeleteArg] = new Dictionary<string, object> { ["type"] = "boolean", ["description"] = AllowDeleteDescription };
             if (TakesPin(t)) props[DocumentPin] = new Dictionary<string, object> { ["type"] = "string", ["description"] = PinDescription };
             copy["properties"] = props;
             return copy;

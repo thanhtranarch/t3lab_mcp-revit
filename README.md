@@ -229,6 +229,11 @@ A token works once, expires after 15 minutes, and is refused (`stale_preview`, n
 preview. A call without a token runs as before. `health` reports `"capabilities": ["dry_run"]`; the full contract is in
 [docs/review-before-apply.md](docs/review-before-apply.md). **NEEDS VERIFICATION in Revit.**
 
+**Delete guard.** A write never deletes elements it does not name (doors with their wall, instances with their type, a
+`doc.Delete` in `send_code_to_revit`) unless the call has `allow_delete=true`: otherwise it is rolled back and answers
+`delete_needs_consent` with the count, the categories and the elements, in every mode of every client. An apply by
+`preview_token` may delete what its preview showed. [docs/delete-guard.md](docs/delete-guard.md). **NEEDS VERIFICATION in Revit.**
+
 ## Commands: ribbon buttons, command line, MCP tools
 
 Everything you can do in Revit also works from a shell (`B` = `python -I "%APPDATA%\T3LabRevit\bridge.py"`) and, except what only you may do, from an AI app over MCP.

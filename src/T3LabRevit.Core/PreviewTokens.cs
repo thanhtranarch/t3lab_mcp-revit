@@ -17,8 +17,11 @@ namespace T3LabRevit.Core
     /// </summary>
     internal static class ArgsHash
     {
-        /// <summary>Arguments the token does not cover: the preview switches and the document pin (the model is bound on its own).</summary>
-        public static readonly string[] Ignored = { "dry_run", "preview_token", "revit_document" };
+        /// <summary>
+        /// Arguments the token does not cover: the preview switches, the document pin (the model is bound on its own) and the delete
+        /// guard's allow_delete (an apply by token already allows what its preview showed).
+        /// </summary>
+        public static readonly string[] Ignored = { "dry_run", "preview_token", "revit_document", "allow_delete" };
 
         /// <summary>SHA-256 (hex) of the canonical JSON of the arguments without the ignored ones.</summary>
         public static string Of(IDictionary<string, object> args) => Sha256Hex(Canonical(args));

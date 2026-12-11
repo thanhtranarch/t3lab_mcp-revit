@@ -10,6 +10,9 @@
 5. Review before apply through the bridge (docs/review-before-apply.md, the mock does what the add-in does): initialize
    advertises it, dry_run changes nothing and returns a preview_token, apply by token once, stale_preview after a change in
    Revit / other arguments / a second use, dry_run_unsupported, the argument hash vector shared with tests/preview_test.
+6. Delete guard (docs/delete-guard.md, the mock does what the add-in does): a delete that also takes a door it did not name
+   answers delete_needs_consent and changes nothing; the preview shows the door and its token applies it; allow_delete=true
+   applies it; allow_delete is not part of the argument hash.
 Uses ports 49910-49912 and a temporary APPDATA so the real cache is not touched.
 """
 
@@ -74,6 +77,9 @@ def main():
     preview = ((r["result"]["capabilities"].get("experimental") or {}).get("t3lab/reviewBeforeApply") or {})
     check("initialize advertises review before apply", preview.get("apply_argument") == "preview_token"
           and preview.get("health_capability") == "dry_run", r["result"]["capabilities"])
+    guard = ((r["result"]["capabilities"].get("experimental") or {}).get("t3lab/deleteGuard") or {})
+    check("initialize advertises the delete guard", guard.get("allow_argument") == "allow_delete"
+          and guard.get("refusal") == "delete_needs_consent", r["result"]["capabilities"])
     c.notify("notifications/initialized")
     check("ping", c.request("ping")["result"] == {})
     tools = [t["name"] for t in c.request("tools/list")["result"]["tools"]]
@@ -295,6 +301,23 @@ def review_before_apply(env, cli):
     r, a = call("set_parameter", {"element_ids": [1002], "values": {"Comments": "direct"}})
     check("without dry_run / preview_token a write runs as before (older clients)", not r.get("isError")
           and model()["elements"]["1002"]["params"]["Comments"] == "direct", a)
+
+    # 6 delete guard: door 1003 is hosted in wall 1002
+    check("every write tool lists allow_delete", "allow_delete" in listed["delete_elements"]["inputSchema"]["properties"], listed["delete_elements"])
+    check("allow_delete is not part of the argument hash",
+          mock_revit.args_hash({"element_ids": [1002], "allow_delete": True}) == mock_revit.args_hash({"element_ids": [1002]}))
+    state = model()
+    r, a = call("delete_elements", {"element_ids": [1002]})
+    check("a delete that takes a door it did not name: delete_needs_consent, rolled back, count and category, nothing changed",
+          r.get("isError") and a.get("error_code") == "delete_needs_consent" and a.get("nothing_ran") is True and a.get("rolled_back") is True
+          and a.get("deleted_total") == 1 and a.get("by_category") == [{"category": "Doors", "count": 1}]
+          and [d["elementId"] for d in a.get("deleted", [])] == [1003] and model() == state, a)
+    r, p = call("delete_elements", {"element_ids": [1002], "dry_run": True})
+    check("its preview lists the door too", sorted(x["elementId"] for x in p.get("changes", [])) == [1002, 1003] and model() == state, p)
+    r, a = call("delete_elements", {"element_ids": [1002], "preview_token": p["preview_token"], "allow_delete": True})
+    check("a token applies what its preview showed, door included (allow_delete does not change the hash)",
+          a.get("applied_preview") is True and "1002" not in model()["elements"] and "1003" not in model()["elements"], a)
+    c.close()
     c.close()
 
 

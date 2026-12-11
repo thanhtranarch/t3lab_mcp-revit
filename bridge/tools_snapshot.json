@@ -348,6 +348,10 @@
       "type": "object",
       "description": "callout: {min:[x,y,z], max:[x,y,z]} mm, two opposite corners in model coordinates (in the plane of a section or elevation parent)"
      },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
+     },
      "revit_document": {
       "type": "string",
       "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
@@ -451,6 +455,10 @@
      "view": {
       "type": "string",
       "description": "View name or id (default active)"
+     },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
      },
      "revit_document": {
       "type": "string",
@@ -761,6 +769,10 @@
       "type": "string",
       "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the model changed since the preview"
      },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
+     },
      "revit_document": {
       "type": "string",
       "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
@@ -834,6 +846,10 @@
       "type": "string",
       "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the model changed since the preview"
      },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
+     },
      "revit_document": {
       "type": "string",
       "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
@@ -896,6 +912,10 @@
       "type": "string",
       "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the model changed since the preview"
      },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
+     },
      "revit_document": {
       "type": "string",
       "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
@@ -942,6 +962,10 @@
      "preview_token": {
       "type": "string",
       "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the model changed since the preview"
+     },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
      },
      "revit_document": {
       "type": "string",
@@ -991,6 +1015,10 @@
      "preview_token": {
       "type": "string",
       "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the model changed since the preview"
+     },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
      },
      "revit_document": {
       "type": "string",
@@ -1057,6 +1085,10 @@
       "type": "string",
       "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the model changed since the preview"
      },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
+     },
      "revit_document": {
       "type": "string",
       "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
@@ -1121,6 +1153,10 @@
       "type": "string",
       "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the model changed since the preview"
      },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
+     },
      "revit_document": {
       "type": "string",
       "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
@@ -1148,6 +1184,10 @@
      "overwrite": {
       "type": "boolean",
       "description": "Replace an existing family of that name"
+     },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
      },
      "revit_document": {
       "type": "string",
@@ -1245,6 +1285,10 @@
       "type": "string",
       "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the model changed since the preview"
      },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
+     },
      "revit_document": {
       "type": "string",
       "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
@@ -1283,6 +1327,10 @@
      "preview_token": {
       "type": "string",
       "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the model changed since the preview"
+     },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
      },
      "revit_document": {
       "type": "string",
@@ -1354,6 +1402,10 @@
      "preview_token": {
       "type": "string",
       "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the model changed since the preview"
+     },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
      },
      "revit_document": {
       "type": "string",
@@ -1433,6 +1485,10 @@
       "type": "string",
       "description": "Title block type label or name"
      },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
+     },
      "revit_document": {
       "type": "string",
       "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
@@ -1474,6 +1530,10 @@
        }
       },
       "description": "Views to place"
+     },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
      },
      "revit_document": {
       "type": "string",
@@ -1549,6 +1609,10 @@
      "name": {
       "type": "string",
       "description": "Schedule name"
+     },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
      },
      "revit_document": {
       "type": "string",
@@ -1743,6 +1807,10 @@
       "type": "string",
       "description": "delete: workset that receives the elements"
      },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
+     },
      "revit_document": {
       "type": "string",
       "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
@@ -1784,6 +1852,10 @@
      "preview_token": {
       "type": "string",
       "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the model changed since the preview"
+     },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
      },
      "revit_document": {
       "type": "string",
@@ -1924,6 +1996,10 @@
       "type": "string",
       "description": "rename: new name"
      },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
+     },
      "revit_document": {
       "type": "string",
       "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
@@ -2024,6 +2100,10 @@
       "type": "string",
       "description": "Material class, e.g. Concrete"
      },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
+     },
      "revit_document": {
       "type": "string",
       "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
@@ -2121,6 +2201,10 @@
       },
       "description": "Sheet numbers, or * for all"
      },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
+     },
      "revit_document": {
       "type": "string",
       "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
@@ -2159,6 +2243,10 @@
      },
      "value": {
       "description": "Value to store (JSON)"
+     },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
      },
      "revit_document": {
       "type": "string",
@@ -2224,6 +2312,10 @@
        "type": "string"
       },
       "description": "transfer: template names, or *"
+     },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
      },
      "revit_document": {
       "type": "string",
@@ -2317,6 +2409,10 @@
       "type": "boolean",
       "description": "false hides the filtered elements in those views"
      },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
+     },
      "revit_document": {
       "type": "string",
       "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
@@ -2402,6 +2498,10 @@
       "type": "boolean",
       "description": "3D: section box on"
      },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
+     },
      "revit_document": {
       "type": "string",
       "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
@@ -2485,6 +2585,10 @@
       },
       "description": "Categories"
      },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
+     },
      "revit_document": {
       "type": "string",
       "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
@@ -2523,6 +2627,10 @@
      "limit": {
       "type": "integer",
       "description": "Max rows returned (default 200)"
+     },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
      },
      "revit_document": {
       "type": "string",
@@ -2579,6 +2687,10 @@
       "type": "string",
       "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the model changed since the preview"
      },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
+     },
      "revit_document": {
       "type": "string",
       "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
@@ -2623,6 +2735,10 @@
      "preview_token": {
       "type": "string",
       "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the model changed since the preview"
+     },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
      },
      "revit_document": {
       "type": "string",
@@ -2670,6 +2786,10 @@
      "preview_token": {
       "type": "string",
       "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the model changed since the preview"
+     },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
      },
      "revit_document": {
       "type": "string",
@@ -2749,6 +2869,10 @@
       "type": "string",
       "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the model changed since the preview"
      },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
+     },
      "revit_document": {
       "type": "string",
       "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
@@ -2791,6 +2915,10 @@
      "preview_token": {
       "type": "string",
       "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the model changed since the preview"
+     },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
      },
      "revit_document": {
       "type": "string",
@@ -2858,6 +2986,10 @@
       "type": "string",
       "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the model changed since the preview"
      },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
+     },
      "revit_document": {
       "type": "string",
       "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
@@ -2904,6 +3036,10 @@
      "preview_token": {
       "type": "string",
       "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the model changed since the preview"
+     },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
      },
      "revit_document": {
       "type": "string",
@@ -2954,6 +3090,10 @@
      "types": {
       "type": "boolean",
       "description": "Copy types (default true when class ends with Type)"
+     },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
      },
      "revit_document": {
       "type": "string",
@@ -3053,6 +3193,10 @@
       "type": "boolean",
       "description": "import: preview only"
      },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
+     },
      "revit_document": {
       "type": "string",
       "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
@@ -3135,6 +3279,10 @@
       "maxItems": 3,
       "description": "offset: [dx, dy, dz] mm"
      },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
+     },
      "revit_document": {
       "type": "string",
       "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
@@ -3186,6 +3334,10 @@
      "dry_run": {
       "type": "boolean",
       "description": "delete: report only"
+     },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
      },
      "revit_document": {
       "type": "string",
@@ -3264,6 +3416,10 @@
       "type": "boolean",
       "description": "delete: report only"
      },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
+     },
      "revit_document": {
       "type": "string",
       "description": "Model to work in: title or path of an open model, also one opened in the background (manage_document open background=true). Default: the active model. It does not switch the model the user sees"
@@ -3298,6 +3454,10 @@
      "transaction": {
       "type": "boolean",
       "description": "Run inside one transaction (default true)"
+     },
+     "allow_delete": {
+      "type": "boolean",
+      "description": "Only after the user agreed to it: let this call delete the elements a delete_needs_consent answer listed (elements it does not name, such as doors with their wall). Without it such a call is rolled back and changes nothing"
      }
     },
     "required": [
