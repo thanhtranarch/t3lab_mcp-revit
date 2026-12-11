@@ -177,7 +177,7 @@ Units in every tool: **mm, m², m³, degrees**; points `[x, y]` / `[x, y, z]` in
 | Files | `manage_document` (open · activate · save · save_as · close · sync with central · new) |
 | Read | `query_elements` (filter by category / class / view / selection / level / type / name / parameter condition, `group_by`, pages), `get_element_info` (every parameter, location, bounding box, host, workset, phase), `list_types`, `list_datums`, `get_selection` |
 | Views | `list_views`, `set_active_view`, `create_view` (plan · ceiling · structural · 3D · drafting · duplicate · a section along a cut line or around an element's bounding box · the 4 interior elevations of a room · a callout in a plan, section or elevation), `view_graphics` (colour · hide · isolate), `set_selection` (select + zoom), `export_image` (the AI app "sees" the view) |
-| **Python** | **`send_code_to_revit`**: the AI app writes IronPython 3.4 code (Python 3 syntax, with `json`, `re`, `collections`…) with the full Revit API, for work no tool covers. By default it runs in one transaction = one Undo step; an error returns the traceback and rolls back |
+| **Python** | **`send_code_to_revit`**: the AI app writes IronPython 3.4 code (Python 3 syntax, with `json`, `re`, `collections`…) with the full Revit API, for work no tool covers. By default it runs in one transaction = one Undo step; an error returns the traceback and rolls back. `dry_run=true` previews it like any write; code that opens its own transaction, reaches the network or uses `exec` / `eval` is refused before it runs; code that deletes says `risk=destructive` ([details](docs/review-before-apply.md#python-code-send_code_to_revit)) |
 | Edit | `set_parameter` (in bulk, instance or type, accepts "1.2 m"), `edit_elements` (edit in place), `transform_elements` (move · copy many · rotate · mirror), `delete_elements` (`dry_run` → `preview_token`), `rename_elements` (find / replace, regex, prefix / suffix, sheet numbers), `rehost_to_level` (change level, keep elevation), `join_geometry` (join · unjoin · switch · check), `split_element` (walls, beams, pipes, ducts), `edit_text_notes` (find / replace), `purge_unused` (`dry_run`) |
 | Create | `create_walls`, `create_floor` (floor / ceiling, from points or from a room), `create_levels`, `create_grids`, `place_family_instance` (doors and windows find their wall), `place_line_based` (beams, braces), `create_rooms`, `load_family`, `tag_all_in_view` (tags every untagged element) |
 | Model management | `list_worksets` / `manage_worksets` / `set_element_workset`, `list_links` / `manage_links` (.rvt / CAD links: load · unload · reload · pin), `manage_groups`, `list_materials` / `manage_material`, `manage_types`, `manage_revisions`, `list_project_parameters` / `create_project_parameter`, `project_storage` (notes stored in the model), `transfer_elements` (copy types / elements from another open model) |
@@ -220,9 +220,9 @@ Units in every tool: **mm, m², m³, degrees**; points `[x, y]` / `[x, y, z]` in
 
 ## Review before apply
 
-18 tools that edit, create or delete (`set_parameter`, `create_*`, `place_*`, `transform_elements`, `delete_elements`,
+19 tools that edit, create or delete (`set_parameter`, `create_*`, `place_*`, `transform_elements`, `delete_elements`,
 `rename_elements`, `edit_text_notes`, `tag_all_in_view`, `join_geometry`, `split_element`, `rehost_to_level`,
-`set_element_workset`) take `dry_run=true`: the change runs for real in a transaction and is rolled back, so **nothing
+`set_element_workset`, and `send_code_to_revit`) take `dry_run=true`: the change runs for real in a transaction and is rolled back, so **nothing
 changes**. The answer lists the changes (`changes`: element, field, before → after), `warnings`, `errors`, `can_apply` and
 a `preview_token`. Call again with **the same arguments** plus `preview_token` to apply exactly that change (one Undo step).
 A token works once, expires after 15 minutes, and is refused (`stale_preview`, nothing ran) if the model changed since the
@@ -236,7 +236,7 @@ preview. A call without a token runs as before. `health` reports `"capabilities"
 
 **After every write.** Every write answers `model_changes` (what was created, changed and deleted) and reads the model back
 after Revit committed it: `verify.outcome` is `verified` when every value landed, `partial` when Revit changed or dropped
-something (with element, field, expected and actual), `not_checked` for `send_code_to_revit`. An apply by `preview_token`
+something (with element, field, expected and actual), `not_checked` for `send_code_to_revit` without a token. An apply by `preview_token`
 reads back what was reviewed. When an apply times out, `read_back` gives the current value of each reviewed row by
 `uniqueId`, so a client can see which changes landed. [docs/review-before-apply.md](docs/review-before-apply.md#after-every-write). **NEEDS VERIFICATION in Revit.**
 
@@ -324,7 +324,8 @@ Revit API calls together.
 - **Pause** refuses every tool that changes the model or writes files; read tools still run. Only you resume.
 - The tier decides what an AI app may do (MCP Settings); `send_code_to_revit` needs `experimental`.
 
-- `send_code_to_revit` runs in one transaction by default and rolls back on an error.
+- `send_code_to_revit` runs in one transaction by default and rolls back on an error. A static check refuses code that
+  opens its own transaction, reaches the network or builds code at run time, and a delete needs `risk=destructive`.
 - `delete_elements` and `purge_unused` take `dry_run=true` to report first.
 
 ## Build and test

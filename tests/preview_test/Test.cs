@@ -1,6 +1,6 @@
 // Review before apply and wire protocol 1 without the host: canonical argument hash, model change counter, preview tokens
 // (single use, expiry, bound to tool / arguments / model / model state, capacity), the delete guard's consent rules, the
-// read-back after a write (WriteCheck.cs) and the auth token (Auth.cs).
+// read-back after a write (WriteCheck.cs), the auth token (Auth.cs) and the static check of Python code (ScriptCheck.cs).
 // dotnet run --project tests/preview_test   (exit code = number of failures)
 using System;
 using System.Collections.Generic;
@@ -55,6 +55,9 @@ static class Test
         server.Wait(2000);
         return found;
     }
+
+    /// <summary>The findings of the script check as "code@line" joined by commas, for short checks.</summary>
+    static string Codes(string code) => string.Join(",", ScriptCheck.Find(code, null).Select(f => f.Code + "@" + f.Line));
 
     static int Main()
     {
@@ -256,6 +259,36 @@ static class Test
         Check(!FakeInstance("{\"id\":0,\"result\":{\"app\":\"T3LabCAD\"}}"), "something else answers: not ours");
         int closed = FreePort();
         Check(!Auth.OtherInstanceAnswers(closed, closed), "closed port: no other instance");
+
+        // 7 static check of send_code_to_revit code (ScriptCheck.cs)
+        Check(ScriptCheck.Find("el = doc.GetElement(eid(1001))\nel.LookupParameter(\"Comments\").Set(\"x\")\nresult = re.compile(\"a\")", null).Count == 0,
+            "script: plain model code passes (re.compile is not compile)");
+        Check(Codes("t = Transaction(doc, \"x\")\nt.Start()") == "own_transaction@1", "script: its own Transaction is refused");
+        Check(Codes("x = 1\nwith DB.SubTransaction(doc) as s:\n    pass") == "own_transaction@2", "script: a SubTransaction too, on its line");
+        Check(Codes("g = TransactionGroup(doc, 'g')") == "own_transaction@1", "script: a TransactionGroup too");
+        Check(Codes("# t = Transaction(doc)\ns = \"Transaction(doc)\"\nst = TransactionStatus.Started") == "",
+            "script: a Transaction in a comment, a string or TransactionStatus is not one");
+        Check(Codes("import os, socket") == "network@1", "script: import socket is refused");
+        Check(Codes("from urllib.request import urlopen") == "network@1", "script: from urllib import is refused");
+        Check(Codes("from System import Net") == "network@1", "script: from System import Net is refused");
+        Check(Codes("clr.AddReference(\"System.Net.Http\")") == "network@1", "script: a System.Net assembly is refused");
+        Check(Codes("wc = WebClient()") == "network@1", "script: WebClient is refused");
+        Check(Codes("exec(\"x = 1\")") == "dynamic_code@1" && Codes("m = __import__(\"so\" + \"cket\")") == "dynamic_code@1"
+            && Codes("import importlib") == "dynamic_code@1", "script: exec, __import__ and importlib are refused");
+        Check(Codes("doc.Delete(eid(5))") == "delete_undeclared@1", "script: a delete without risk=destructive is refused");
+        Check(ScriptCheck.Find("doc.Delete(eid(5))", "destructive").Count == 0, "script: a delete with risk=destructive passes the check");
+        Check(Codes("f = open(\"C:/a.txt\", \"w\")") == "side_effect@1", "script: a file opened for writing is a side effect");
+        Check(Codes("f = open(\"C:/a.txt\")\ng = open(p, 'rb')") == "", "script: a file opened for reading is not");
+        Check(Codes("File.Delete(p)") == "side_effect@1", "script: File.Delete is a side effect, not an element delete");
+        Check(Codes("doc.SaveAs(p)") == "side_effect@1" && Codes("import subprocess") == "side_effect@1", "script: saving and starting a process are side effects");
+        Check(ScriptCheck.Blocking("open(p, 'w')", null, false) == null && ScriptCheck.Blocking("open(p, 'w')", null, true)?.Code == "side_effect",
+            "script: a side effect stops a dry run only");
+        Check(ScriptCheck.Blocking("import socket", null, false)?.Code == "network", "script: a refusal stops the call too");
+        Check(Codes("s = \"\"\"\nimport socket\nTransaction(\n\"\"\"\nimport ssl") == "network@5",
+            "script: a triple-quoted string is text, and lines after it keep their numbers");
+        ScriptFinding f3 = ScriptCheck.Blocking("a = 1\n\nimport socket", null, false);
+        Check(f3 != null && f3.Line == 3 && ScriptCheck.Message(f3).Contains("line 3") && ScriptCheck.Message(f3).Contains("Nothing was run"),
+            "script: the refusal names the line and says nothing ran");
 
         Console.WriteLine(_fail == 0 ? "all ok" : _fail + " failure(s)");
         return _fail;

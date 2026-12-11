@@ -112,7 +112,7 @@ namespace T3LabRevit.Core
         {
             ToolDef def = Registry.Get(name);
             if (def == null) return ErrorResult($"Unknown tool '{name}'. Call tools/list (or get_revit_context) to see the tools.");
-            object unsupported = PreviewUnsupported(def, args);
+            object unsupported = PreviewUnsupported(def, args) ?? ScriptRefused(def, args);
             if (unsupported != null) return unsupported;
             Interlocked.Increment(ref Entry.CallCount);
             var sw = Stopwatch.StartNew();
@@ -289,6 +289,24 @@ namespace T3LabRevit.Core
                 false, "Call it without dry_run / preview_token after the user agreed to the change.");
         }
 
+        /// <summary>
+        /// send_code_to_revit: the static check (ScriptCheck.cs) before the call is queued, so refused code never reaches
+        /// Revit. script_refused for code that opens its own transaction, reaches the network, builds code at run time or
+        /// deletes without risk=destructive; dry_run_unsupported for a dry run of code with side effects a roll back cannot undo.
+        /// </summary>
+        static object ScriptRefused(ToolDef def, Args args)
+        {
+            if (def.Name != "send_code_to_revit") return null;
+            string code = args.Str("code"), risk = args.Str(ScriptCheck.RiskArg);
+            bool dry;
+            try { dry = args.Bool(Registry.DryRunArg, false); }
+            catch (ToolError) { dry = true; }
+            ScriptFinding f = ScriptCheck.Blocking(code, risk, dry);
+            if (f == null) return null;
+            var extra = new Dictionary<string, object> { ["reason"] = f.Code, ["line"] = f.Line };
+            return Coded(f.DryRunOnly ? "dry_run_unsupported" : ScriptCheck.ScriptRefusedCode, ScriptCheck.Message(f), false, ScriptCheck.Hint(f), 0, extra);
+        }
+
         /// <summary>A refusal an agent can act on: {error_code, message, retryable, nothing_ran, hint}.</summary>
         static object Coded(string code, string message, bool retryable, string hint, int retryAfterS = 0, Dictionary<string, object> extra = null)
         {
@@ -343,14 +361,18 @@ namespace T3LabRevit.Core
 
             var ctx = new ToolContext { App = app, UiDoc = uidoc, Doc = doc };
             object result;
-            if (def.Kind == ToolKind.Write && def.Tx && doc != null)
+            // a dry run or an apply by token needs a model to roll back in (send_code_to_revit runs without one otherwise)
+            if ((dryRun || token != null) && doc == null)
+                throw new ToolError("No model is open in Revit, so there is nothing to preview or apply in. Nothing was run.");
+            string undoName = def.Tx ? def.Title : args.Str("purpose") ?? def.Title;
+            if (def.Kind == ToolKind.Write && doc != null && (def.Tx || dryRun || token != null))
             {
                 if (doc.IsReadOnly) throw new ToolError($"'{doc.Title}' is read-only in Revit; nothing was changed.");
                 if (dryRun) result = Preview.DryRun(ctx, def, args, ArgsHash.Of(args.ToDictionary()));
                 else if (token != null)
                 {
                     string hash = ArgsHash.Of(args.ToDictionary());
-                    result = DeleteGuard.Run(ctx, def, def.Title, allowDelete, false, () => Preview.Apply(ctx, def, args, token, hash));
+                    result = DeleteGuard.Run(ctx, def, undoName, allowDelete, false, () => Preview.Apply(ctx, def, args, token, hash));
                 }
                 // after every write: what changed, and whether it landed (Preview.Record)
                 else result = DeleteGuard.Run(ctx, def, def.Title, allowDelete, true, () => Preview.Record(ctx, def, args, false));

@@ -3480,7 +3480,7 @@
   {
    "name": "send_code_to_revit",
    "title": "Run Python in Revit",
-   "description": "Run IronPython 3.4 code (Python 3 syntax) inside Revit with the full Revit API, for anything no other tool does. In scope: doc, uidoc, uiapp, app, DB and UI (the Autodesk.Revit namespaces, and from Autodesk.Revit.DB import *), revit_version, eid(n) -> ElementId, eid_value(id) -> int, mm(feet) and ft(mm) unit helpers. Revit works in feet internally. Return data by assigning result = ... (dicts, lists, numbers, strings; ElementId becomes an int, XYZ becomes [x, y, z] mm) or output.append(...); print() is captured too. transaction=true (default): the code already runs inside ONE transaction (one Undo step) and must NOT start its own; transaction=false: no transaction is open (read only, or manage your own Transaction). Never open dialogs or windows. Errors return the Python traceback and roll everything back.",
+   "description": "Run IronPython 3.4 code (Python 3 syntax) inside Revit with the full Revit API, for anything no other tool does. In scope: doc, uidoc, uiapp, app, DB and UI (the Autodesk.Revit namespaces, and from Autodesk.Revit.DB import *), revit_version, eid(n) -> ElementId, eid_value(id) -> int, mm(feet) and ft(mm) unit helpers. Revit works in feet internally. Return data by assigning result = ... (dicts, lists, numbers, strings; ElementId becomes an int, XYZ becomes [x, y, z] mm) or output.append(...); print() is captured too. transaction=true (default): the code runs inside ONE transaction (one Undo step) that the add-in opens; transaction=false: no transaction is open, for reading only. The code never opens its own Transaction, SubTransaction or TransactionGroup, never reaches the network (socket, urllib, http, requests, System.Net) and never uses exec, eval, compile, __import__ or importlib: such code is refused before it runs (script_refused, with the line). Code that deletes elements says risk=destructive. dry_run=true runs the code, lists what it would change and rolls it all back; preview_token then applies exactly that. Code that writes files, starts a process, saves, exports or synchronizes cannot be dry-run. Never open dialogs or windows. Errors return the Python traceback and roll everything back.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -3494,7 +3494,23 @@
      },
      "transaction": {
       "type": "boolean",
-      "description": "Run inside one transaction (default true)"
+      "description": "Run inside one transaction (default true); false for reading only"
+     },
+     "risk": {
+      "type": "string",
+      "enum": [
+       "write",
+       "destructive"
+      ],
+      "description": "What the code may do to the model: write (default) changes or creates elements; destructive also deletes elements"
+     },
+     "dry_run": {
+      "type": "boolean",
+      "description": "Preview only: run every check, change nothing (rolled back) and return changes [{elementId, uniqueId, category, name, field, before, after}], warnings, errors and a preview_token"
+     },
+     "preview_token": {
+      "type": "string",
+      "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the model changed since the preview"
      },
      "allow_delete": {
       "type": "boolean",

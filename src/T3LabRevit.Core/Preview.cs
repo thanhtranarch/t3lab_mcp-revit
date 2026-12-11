@@ -126,7 +126,7 @@ namespace T3LabRevit.Core
                         throw new ToolError("Revit could not start a transaction (another edit is open). Nothing was changed.");
                     try
                     {
-                        try { result = Rpc.InTransaction(ctx, def.Title, () => def.Handler(ctx, args)); }
+                        try { result = Invoke(ctx, def, args); }
                         catch (ToolError te) { blocked = true; errors.Add(Error(null, null, te.Message)); }
                         catch (Autodesk.Revit.Exceptions.ApplicationException re) { blocked = true; errors.Add(Error(null, null, "Revit: " + re.Message)); }
 
@@ -209,6 +209,13 @@ namespace T3LabRevit.Core
             return answer;
         }
 
+        /// <summary>
+        /// The call once: in its own transaction (one Undo step), or, for a tool that opens it itself (send_code_to_revit with
+        /// transaction=true; nothing to open with transaction=false), straight to the handler.
+        /// </summary>
+        static object Invoke(ToolContext ctx, ToolDef def, Args args) =>
+            def.Tx ? Rpc.InTransaction(ctx, def.Title, () => def.Handler(ctx, args)) : def.Handler(ctx, args);
+
         /// <summary>What a token keeps for its apply: the reviewed rows of existing elements, and the counts.</summary>
         sealed class Stored
         {
@@ -242,7 +249,7 @@ namespace T3LabRevit.Core
             var cap = new Capture { Doc = doc, DryRun = false };
             _capture = cap;
             object result;
-            try { result = Rpc.InTransaction(ctx, def.Title, () => def.Handler(ctx, args)); }
+            try { result = Invoke(ctx, def, args); }
             finally
             {
                 if (_capture == cap) _capture = null;
