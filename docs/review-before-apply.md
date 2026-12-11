@@ -106,4 +106,5 @@ proves the person saw the change; the add-in does not require it.
 CI builds every Revit year and runs `tests/preview_test` and `tests/smoke_bridge.py`, none with Revit. NEEDS VERIFICATION
 in Revit: that `DocumentChanged` is raised for the transaction committed inside the TransactionGroup (the change list
 relies on it; `element_ids` named in the call are compared even without it), that the roll back leaves no Undo entry, and
-that the change list of each of the 18 tools reads well.
+that the change list of each of the 18 tools reads well. The run inside Revit is
+[`revit-test-checklist.md`](revit-test-checklist.md); its results go in `docs/revit-test-results/`.
