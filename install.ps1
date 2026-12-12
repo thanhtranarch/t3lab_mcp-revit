@@ -17,7 +17,7 @@
        for each Revit found (2022-2027).
     3. Copies the bridge (bridge.py) and finds Python 3.8+; with none, downloads the embeddable Python (about 11 MB)
        into %APPDATA%\T3LabRevit\python (no admin, nothing on PATH).
-       Before 1.1.0 everything lived in %APPDATA%\T3LabRevitMCP: settings, logs, audit and Python move over, the AI apps
+       Add-ins from before the 1.0.0 fold kept everything in %APPDATA%\T3LabRevitMCP: settings, logs, audit and Python move over, the AI apps
        are pointed at the new bridge, then the old folder is removed (kept while Revit runs from it).
     4. Adds the server "t3lab-revit-mcp" to every AI app found (config files backed up first).
   Re-run any time: it updates in place. Restart Revit and the AI app afterwards.
@@ -53,7 +53,7 @@ $ReleaseZip = "https://github.com/$Repo/releases/latest/download/T3LabRevitMCP.z
 $PyEmbed = "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip"
 $AllYears = 2022..2027
 $Data = Join-Path $env:APPDATA "T3LabRevit"                # same pattern as T3Lab CAD MCP (%APPDATA%\T3LabCAD)
-$OldData = Join-Path $env:APPDATA "T3LabRevitMCP"          # before 1.1.0
+$OldData = Join-Path $env:APPDATA "T3LabRevitMCP"          # add-ins from before the 1.0.0 fold
 $script:ClientsPending = $false
 $AddinRoot = Join-Path $env:APPDATA "Autodesk\Revit\Addins"
 $ServerName = "t3lab-revit-mcp"
@@ -136,7 +136,7 @@ function Install-EmbeddedPython {
     return $p
 }
 
-# ---------------------------------------------------------------- the old folder (before 1.1.0)
+# ---------------------------------------------------------------- the old folder (add-ins from before the 1.0.0 fold)
 function Move-OldData {
     # The user's things only; the add-in, bridge and pylib are installed fresh. Nothing newer is overwritten.
     if (-not (Test-Path $OldData)) { return }

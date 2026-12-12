@@ -21,7 +21,7 @@ AI app ──stdio MCP──> bridge.py (%APPDATA%\T3LabRevit) ──TCP 127.0.0
 | Units | mm, m², m³, degrees; elements by integer id |
 | Tools | 70 (68 in Revit, 2 in the bridge) |
 
-Part of the T3Lab MCP family. All five share one bridge design, MCP Settings, the T3Lab Agent Bar and version 1.0.0:
+Part of the T3Lab MCP family. All five share one bridge design, MCP Settings, the T3Lab Agent Bar and version 1.1.0:
 
 | App | Repository | How it reaches the app |
 |---|---|---|
@@ -73,7 +73,7 @@ What the installer does:
 | Bridge | `%APPDATA%\T3LabRevit\bridge.py` (Python standard library only) |
 | Python | Uses an installed Python 3.8+; without one, downloads the embeddable Python 3.12 (~11 MB) into `%APPDATA%\T3LabRevit\python` |
 | AI apps | Adds the server `t3lab-revit-mcp` to every AI app found (config backed up first, other servers kept) |
-| Older installs (before 1.1.0) | Moves `%APPDATA%\T3LabRevitMCP` to `%APPDATA%\T3LabRevit` (settings, logs, audit, Python), points the AI apps at the new bridge and deletes the old folder. It stays while Revit runs, with `-NoClients` / `-Clients <some apps>`, or while Claude Desktop is open: run `-ConnectOnly` afterwards |
+| Older installs (add-ins from before the 1.0.0 fold) | Moves `%APPDATA%\T3LabRevitMCP` to `%APPDATA%\T3LabRevit` (settings, logs, audit, Python), points the AI apps at the new bridge and deletes the old folder. It stays while Revit runs, with `-NoClients` / `-Clients <some apps>`, or while Claude Desktop is open: run `-ConnectOnly` afterwards |
 
 Then **restart Revit** (the **T3Lab MCP** panel appears on the **Add-Ins** tab and the server starts) and **restart the AI apps**.
 Revit 2026+ may ask about an unsigned add-in: choose **Always Load**.
@@ -281,7 +281,7 @@ Add these to the `args` of `t3lab-revit-mcp` in an AI app's config, or set the v
 
 | Option | Variable | What it does |
 |---|---|---|
-| `--tier=read` · `trusted` · `experimental` | `T3LABREVIT_TIER` | `read`: read tools only · `trusted`: also tools that change the model or write files · `experimental` (default): also `send_code_to_revit`. A tool above the tier is hidden and refused (`tier_denied`) before it reaches Revit |
+| `--tier=read` · `trusted` · `experimental` | `T3LABREVIT_TIER` | `read`: read tools only · `trusted` (default): also tools that change the model or write files · `experimental`: also `send_code_to_revit`. A tool above the tier is hidden and refused (`tier_denied`) before it reaches Revit |
 | `--deny=a,b` | `T3LABREVIT_DENY` | Turn some tools off for this AI app (`tool_denied`) |
 | `--agent=<name>` | `T3LABREVIT_AGENT` | Name shown on Agent Cursors and the Agent Bar (default: the AI app's name) |
 | `--lane=person` · `task` · `auto` | `T3LABREVIT_LANE` | Queue order (autonomous bots: `auto`). Order only, no rights |
@@ -386,7 +386,8 @@ Report problems in Issues with the log file.
 
 | Version | Changes |
 |---|---|
-| 1.0.0 | The only release, version 1.0.0 for every T3Lab MCP (Revit, CAD, SketchUp, Archicad, Tekla); earlier history folded in. Revit 2022–2027 add-in (**T3Lab MCP** panel on the Add-Ins tab), several models at once (also opened in the background), fair queue for several AI apps (`revit_busy`), Agent Cursors (RECENT 30 steps + FILES, scrolling), stdio bridge + CLI, `activity.jsonl` + T3Lab Agent Bar, MCP Settings. |
+| 1.1.0 | Default tier `trusted`: `send_code_to_revit` now needs tier `experimental` (a tier already saved in MCP Settings is kept). Review before apply (`dry_run` / `preview_token`) on the write tools. Release workflow: a push to `main` no longer replaces the files of a version that is already published (run the workflow by hand for that). |
+| 1.0.0 | First release, version 1.0.0 for every T3Lab MCP (Revit, CAD, SketchUp, Archicad, Tekla); earlier history folded in. Revit 2022–2027 add-in (**T3Lab MCP** panel on the Add-Ins tab), several models at once (also opened in the background), fair queue for several AI apps (`revit_busy`), Agent Cursors (RECENT 30 steps + FILES, scrolling), stdio bridge + CLI, `activity.jsonl` + T3Lab Agent Bar, MCP Settings. |
 
 ## License
 

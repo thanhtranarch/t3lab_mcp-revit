@@ -69,7 +69,7 @@ jobs:
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile("$pwd\install.ps1", [ref]$null, [ref]$errors) | Out-Null
           if ($errors) { $errors | ForEach-Object { Write-Host $_ }; exit 1 }
-      - name: Install from the zip (Revit 2024 + 2026, no AI apps) over a pre-1.1.0 folder
+      - name: Install from the zip (Revit 2024 + 2026, no AI apps) over an old T3LabRevitMCP folder
         shell: powershell
         run: |
           # the files it leaves are the test, not its exit code
@@ -133,14 +133,18 @@ jobs:
           name: T3LabRevitMCP
           path: dist
       - name: GitHub Release
-        # A merge to main publishes too; the same version replaces its assets.
+        # A push to main publishes a new version; a version already published is left as it is (Run workflow replaces its files).
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/Directory.Build.props)
           tag="v$version"
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" dist/T3LabRevitMCP.zip install.ps1 --clobber
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              gh release upload "$tag" dist/T3LabRevitMCP.zip install.ps1 --clobber
+            else
+              echo "::warning::$tag is already published, so this push left it as it is. Raise the version to publish a new release, or use Run workflow to replace its files."
+            fi
           else
             gh release create "$tag" dist/T3LabRevitMCP.zip install.ps1 --target "$GITHUB_SHA" \
               --title "T3Lab Revit MCP $version" \
