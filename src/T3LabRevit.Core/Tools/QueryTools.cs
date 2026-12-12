@@ -33,6 +33,13 @@ namespace T3LabRevit.Core
                     Limit, Offset),
                 Query);
 
+            Registry.Add("read_back", "Read back changes", ToolKind.Read,
+                "The current value of given fields of elements, exactly as change rows show them (tool units; field exists = whether " +
+                "the element is in the model). Find elements by unique_id (stays the same across sessions) or element_id. For a " +
+                "client whose apply timed out: compare each value with the after of the row it reviewed. At most 2000 items.",
+                ObjR("items", P("items", "{'type':'array','items':{'type':'object','properties':{'unique_id':{'type':'string'},'element_id':{'type':'integer'},'field':{'type':'string'}}},'description':'Elements (unique_id or element_id) and the field of each to read'}")),
+                Preview.ReadBack);
+
             Registry.Add("get_element_info", "Element details", ToolKind.Read,
                 "Everything about up to 50 elements: category, family, type, level, location, bounding box, host, workset, phase, group, " +
                 "and all parameters (instance; type ones too with include_type=true). Use parameter names from here in set_parameter.",

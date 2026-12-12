@@ -61,6 +61,13 @@ namespace T3LabRevit.Core
 
             ReadTheme();
             Registry.Build();
+            // wire protocol 1: the token before the first request can arrive (Auth.cs)
+            try { Auth.Start(Auth.DefaultFile, Auth.OtherInstanceAnswers(PortMin, PortMax)); }
+            catch (Exception ex)
+            {
+                Auth.UseForTest(Auth.NewToken());   // nobody can read it: every client is refused until a restart writes the file
+                Log.Error("auth token: could not write " + Auth.DefaultFile + ": " + ex.Message);
+            }
             Main = new MainThread();
             var server = new Server(Rpc.Handle);
             try { server.Start(PortMin, PortMax); }
@@ -68,6 +75,7 @@ namespace T3LabRevit.Core
             {
                 Main.Dispose();
                 Main = null;
+                Auth.Stop();
                 throw;
             }
             _server = server;
@@ -84,6 +92,7 @@ namespace T3LabRevit.Core
             catch (Exception ex) { Log.Error("agent cursors: " + ex.Message); }
             _server.Stop();
             _server = null;
+            Auth.Stop();
             Main?.Dispose();
             Main = null;
             Log.Info("stopped");
@@ -98,7 +107,7 @@ namespace T3LabRevit.Core
             string last = string.IsNullOrEmpty(LastCall) ? "none" : LastCall;
             var q = Queue.Status();
             string queue = (bool)q["busy"] ? $"busy ({q["tool"]}), {q["waiting"]} waiting" : "free";
-            return $"T3Lab Revit MCP v{Version}: listening on 127.0.0.1:{_server.Port}\n{Registry.Count} tools · {CallCount} calls · last: {last}\n" +
+            return $"T3Lab Revit MCP v{Version}: listening on 127.0.0.1:{_server.Port} (wire protocol {Auth.Protocol}, token in {Auth.DefaultFile})\n{Registry.Count} tools · {CallCount} calls · last: {last}\n" +
                    $"Queue: {queue}\nAgent Cursors: {(AgentCursors.Enabled ? "on" : "off")}\nLog: {Log.FilePath}";
         }
 
