@@ -122,6 +122,39 @@ jobs:
           foreach ($d in "T3LabRevit", "T3LabRevitMCP") { if (Test-Path "$env:APPDATA\$d") { throw "$d left behind" } }
           exit 0
 
+  python-on-windows-arm:
+    # Windows on ARM (Windows 11 ARM64): the bridge, MCP Settings, the Agent Bar and the client registration on a native
+    # ARM64 Python. The add-in or agent stays x64 like Revit (Windows runs both under emulation); no Revit here to load it.
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: arm64
+      - name: Python is ARM64
+        run: python -c "import platform, sys; print(sys.version, platform.machine()); sys.exit(platform.machine().upper() != 'ARM64')"
+      - name: Bridge smoke (mock Revit)
+        run: python -I tests/smoke_bridge.py
+      - name: Register MCP
+        run: python -I tests/test_register.py
+      - name: MCP Settings, theme, Agent Bar colours
+        run: python -I tests/test_settings.py
+      - name: install.ps1 picks the ARM64 embeddable Python, and python.org serves it
+        shell: powershell
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$pwd\install.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors | ForEach-Object { Write-Host $_ }; exit 1 }
+          $a = (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment").PROCESSOR_ARCHITECTURE
+          if ($a -ne "ARM64") { throw "this runner is $a, not ARM64" }
+          $line = Select-String -Path install.ps1 -Pattern '^\$PyEmbed = "(.+)"' | Select-Object -First 1
+          $url = $line.Matches[0].Groups[1].Value -replace '\$PyArch', 'arm64'
+          $r = Invoke-WebRequest -UseBasicParsing -Method Head -Uri $url
+          Write-Host "$url -> $($r.StatusCode)"
+          if ($r.StatusCode -ne 200) { throw "no ARM64 embeddable Python at $url" }
+          exit 0
+
   release:
     needs: [build, install-on-windows]
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/main')

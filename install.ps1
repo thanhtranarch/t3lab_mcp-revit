@@ -50,7 +50,18 @@ $env:PYTHONPATH = ""      # pyRevit sets a machine-wide PYTHONPATH that breaks o
 
 $Repo = "thanhtranarch/t3lab_revitmcp"
 $ReleaseZip = "https://github.com/$Repo/releases/latest/download/T3LabRevitMCP.zip"
-$PyEmbed = "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip"
+# Windows on ARM: the native ARM64 embeddable Python for the bridge, MCP Settings and the Agent Bar (the add-in itself is x64,
+# as Revit is). The registry names the machine's own CPU even when this PowerShell runs as x64 under emulation.
+function Get-NativeArch {
+    try {
+        $a = (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment" -ErrorAction Stop).PROCESSOR_ARCHITECTURE
+        if ($a) { return $a.ToUpperInvariant() }
+    } catch { }
+    if ($env:PROCESSOR_ARCHITEW6432) { return $env:PROCESSOR_ARCHITEW6432.ToUpperInvariant() }
+    return "$env:PROCESSOR_ARCHITECTURE".ToUpperInvariant()
+}
+$PyArch = if ((Get-NativeArch) -eq "ARM64") { "arm64" } else { "amd64" }
+$PyEmbed = "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-$PyArch.zip"
 $AllYears = 2022..2027
 $Data = Join-Path $env:APPDATA "T3LabRevit"                # same pattern as T3Lab CAD MCP (%APPDATA%\T3LabCAD)
 $OldData = Join-Path $env:APPDATA "T3LabRevitMCP"          # add-ins from before the 1.0.0 fold
@@ -125,7 +136,7 @@ function Find-Python {
 function Install-EmbeddedPython {
     $dir = Join-Path $Data "python"
     $zip = Join-Path $env:TEMP "t3lab-python-embed.zip"
-    Info "No Python 3.8+ found: downloading the embeddable Python 3.12 (python.org, ~11 MB) into $dir"
+    Info "No Python 3.8+ found: downloading the embeddable Python 3.12 ($PyArch, python.org, ~11 MB) into $dir"
     Invoke-WebRequest -UseBasicParsing -Uri $PyEmbed -OutFile $zip
     if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
     Expand-Archive -Path $zip -DestinationPath $dir -Force

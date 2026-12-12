@@ -95,6 +95,8 @@ namespace T3LabRevit.Core
             Auth.Stop();
             Main?.Dispose();
             Main = null;
+            T3Style.WriteHostTheme(Log.DataDir, null);   // Revit is closing: no theme to follow
+            _themeWritten = null;
             Log.Info("stopped");
         }
 
@@ -198,7 +200,14 @@ namespace T3LabRevit.Core
 #else
             DarkTheme = false;
 #endif
+            if (_themeWritten != DarkTheme)   // MCP Settings and the Agent Bar follow it (theme auto)
+            {
+                T3Style.WriteHostTheme(Log.DataDir, DarkTheme);
+                _themeWritten = DarkTheme;
+            }
         }
+
+        static bool? _themeWritten;
 
         static void OnDocumentClosing(object sender, DocumentClosingEventArgs e)
         {

@@ -40,6 +40,7 @@ namespace T3LabRevit.Core
     internal sealed class AgentInfo
     {
         public string Key, Name;
+        public uint Argb;
         public System.Windows.Media.Color Color;
         public string Goal;
         public List<string> Tasks = new List<string>();
@@ -203,14 +204,15 @@ namespace T3LabRevit.Core
             {
                 Agents.Remove(quiet.Key);
                 Retired[quiet.Key] = quiet;
-                info = new AgentInfo { Key = key, Name = quiet.Name, Color = quiet.Color };
+                info = new AgentInfo { Key = key, Name = quiet.Name, Argb = quiet.Argb, Color = quiet.Color };
             }
             else
             {
                 int n = 1;
                 string label = name;
                 while (same.Any(a => a.Name == label)) label = name + " " + ++n;
-                info = new AgentInfo { Key = key, Name = label, Color = C(n == 1 ? color : T3Style.Extra(name, n)) };
+                uint argb = T3Style.Distinct(color, name, n, Agents.Values.Select(a => a.Argb));
+                info = new AgentInfo { Key = key, Name = label, Argb = argb, Color = C(argb) };
             }
             Agents[key] = info;
             return info;
