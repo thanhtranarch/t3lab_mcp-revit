@@ -10,11 +10,15 @@
 5. Review before apply through the bridge (docs/review-before-apply.md, the mock does what the add-in does): initialize
    advertises it, dry_run changes nothing and returns a preview_token, apply by token once, stale_preview after a change in
    Revit / other arguments / a second use, dry_run_unsupported, the argument hash vector shared with tests/preview_test.
+6. Delete guard (docs/delete-guard.md, the mock does what the add-in does): a delete that also takes a door it did not name
+   answers delete_needs_consent and changes nothing; the preview shows the door and its token applies it; allow_delete=true
+   applies it; allow_delete is not part of the argument hash.
 Uses ports 49910-49912 and a temporary APPDATA so the real cache is not touched.
 """
 
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -74,6 +78,12 @@ def main():
     preview = ((r["result"]["capabilities"].get("experimental") or {}).get("t3lab/reviewBeforeApply") or {})
     check("initialize advertises review before apply", preview.get("apply_argument") == "preview_token"
           and preview.get("health_capability") == "dry_run", r["result"]["capabilities"])
+    guard = ((r["result"]["capabilities"].get("experimental") or {}).get("t3lab/deleteGuard") or {})
+    verify_info = ((r["result"]["capabilities"].get("experimental") or {}).get("t3lab/writeVerify") or {})
+    check("initialize advertises the read-back after every write", verify_info.get("health_capability") == "write_verify"
+          and verify_info.get("direct_write_key") == "model_changes", r["result"]["capabilities"])
+    check("initialize advertises the delete guard", guard.get("allow_argument") == "allow_delete"
+          and guard.get("refusal") == "delete_needs_consent", r["result"]["capabilities"])
     c.notify("notifications/initialized")
     check("ping", c.request("ping")["result"] == {})
     tools = [t["name"] for t in c.request("tools/list")["result"]["tools"]]
@@ -88,7 +98,7 @@ def main():
     c.close()
 
     # 2. mock add-in
-    mock = subprocess.Popen([sys.executable, "-I", MOCK, str(PORT)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    mock = subprocess.Popen([sys.executable, "-I", MOCK, str(PORT)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
     mock.stdout.readline()
     try:
         c = Client(env)
@@ -215,12 +225,59 @@ def main():
         check("cli verify: empty and wrong header found -> exit 1", code == 1 and problems.get("c.pdf") == "empty"
               and "does not start like" in problems.get("d.dwg", ""), out)
 
+        wire_protocol_1(env, appdata)
         review_before_apply(env, cli)
     finally:
         mock.terminate()
 
     print("\n{} failure(s)".format(check.failed))
     sys.exit(1 if check.failed else 0)
+
+
+def wire(port, method, params=None, auth=None):
+    """One raw request to the (mock) add-in, as T3Lab Harness sends it."""
+    msg = {"id": 7, "method": method}
+    if params is not None:
+        msg["params"] = params
+    if auth:
+        msg["auth"] = auth
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
+        sock.sendall((json.dumps(msg) + "\n").encode())
+        return json.loads(sock.makefile("rb").readline())
+
+
+def wire_protocol_1(env, appdata):
+    """The auth token (Auth.cs, docs/review-before-apply.md "Wire protocol 1"): the add-in refuses a caller without it."""
+    token_file = os.path.join(appdata, "T3LabRevit", "auth_token")
+    with open(token_file, encoding="utf-8") as f:
+        token = f.read().strip()
+    h = wire(PORT, "health")["result"]
+    check("health without token: short record, protocol 1, authorized false, nothing about the model",
+          h["app"] == "T3LabRevit" and h["protocol"] == 1 and h["auth_required"] and h["authorized"] is False
+          and "capabilities" not in h and "active_document" not in h, h)
+    r = wire(PORT, "tools/list")
+    check("tools/list without token refused (-32001 unauthorized)", r.get("error", {}).get("code") == -32001
+          and r["error"].get("error_code") == "unauthorized", r)
+    r = wire(PORT, "tools/call", {"name": "get_revit_context", "arguments": {}}, auth="0" * 64)
+    check("wrong token refused", (r.get("error") or {}).get("error_code") == "unauthorized", r)
+    h = wire(PORT, "health", auth=token)["result"]
+    check("health with token: authorized, capabilities dry_run", h["authorized"] is True and "dry_run" in h["capabilities"], h)
+    c = Client(env)
+    c.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "smoke", "version": "0"}})
+    r = c.request("tools/call", {"name": "get_revit_context", "arguments": {}})["result"]
+    check("bridge sends the token (call accepted)", not r.get("isError") and json.loads(r["content"][0]["text"])["tool"] == "get_revit_context", r)
+    try:
+        with open(token_file, "w", encoding="utf-8") as f:
+            f.write("f" * 64)
+        r = c.request("tools/call", {"name": "get_revit_context", "arguments": {}})["result"]
+        body = json.loads(r["content"][0]["text"]) if r.get("isError") else {}
+        check("token file wrong -> unauthorized, nothing ran", body.get("error_code") == "unauthorized" and body.get("nothing_ran"), r)
+    finally:
+        with open(token_file, "w", encoding="utf-8") as f:
+            f.write(token)
+    r = c.request("tools/call", {"name": "get_revit_context", "arguments": {}})["result"]
+    check("token file read again for every request", not r.get("isError"), r)
+    c.close()
 
 
 def review_before_apply(env, cli):
@@ -295,6 +352,42 @@ def review_before_apply(env, cli):
     r, a = call("set_parameter", {"element_ids": [1002], "values": {"Comments": "direct"}})
     check("without dry_run / preview_token a write runs as before (older clients)", not r.get("isError")
           and model()["elements"]["1002"]["params"]["Comments"] == "direct", a)
+    mc = a.get("model_changes") or {}
+    check("a direct write answers model_changes: effects, the changed value, verify verified",
+          mc.get("effects") == {"created": 0, "modified": 1, "deleted": 0} and mc.get("deleted_other") == 0
+          and [(x["elementId"], x["field"], x["before"], x["after"]) for x in mc.get("changes", [])] == [(1002, "Comments", "edited in Revit", "direct")]
+          and mc.get("verify", {}).get("outcome") == "verified" and mc["verify"].get("checked") == 1, a)
+    r, a = call("set_parameter", {"element_ids": [1002], "values": {"Length": 4000}})
+    v = (a.get("model_changes") or {}).get("verify") or {}
+    check("a value Revit put back at the commit (joined wall): verify partial, with expected and actual",
+          not r.get("isError") and v.get("outcome") == "partial" and v.get("matched") == 0
+          and v.get("mismatched") == [{"id": "1002", "uniqueId": "u-1002", "field": "Length", "expected": 4000, "actual": None}], a)
+    _, p = call("set_parameter", {"element_ids": [1002], "values": {"Mark": "W2b"}, "dry_run": True})
+    r, a = call("set_parameter", {"element_ids": [1002], "values": {"Mark": "W2b"}, "preview_token": p["preview_token"]})
+    check("an apply by token reads back what was reviewed: verify verified", a.get("verify", {}).get("outcome") == "verified"
+          and a["verify"].get("checked") == 1, a)
+    r, rb = call("read_back", {"items": [{"unique_id": "u-1002", "field": "Mark"}, {"unique_id": "u-1001", "field": "exists"},
+                                         {"unique_id": "u-1002", "field": "Nope"}]})
+    check("read_back: current values by unique_id, a deleted element does not exist, an unknown field is null",
+          not r.get("isError") and [(x["field"], x["exists"], x["value"]) for x in rb.get("items", [])]
+          == [("Mark", True, "W2b"), ("exists", False, False), ("Nope", True, None)], rb)
+
+    # 6 delete guard: door 1003 is hosted in wall 1002
+    check("every write tool lists allow_delete", "allow_delete" in listed["delete_elements"]["inputSchema"]["properties"], listed["delete_elements"])
+    check("allow_delete is not part of the argument hash",
+          mock_revit.args_hash({"element_ids": [1002], "allow_delete": True}) == mock_revit.args_hash({"element_ids": [1002]}))
+    state = model()
+    r, a = call("delete_elements", {"element_ids": [1002]})
+    check("a delete that takes a door it did not name: delete_needs_consent, rolled back, count and category, nothing changed",
+          r.get("isError") and a.get("error_code") == "delete_needs_consent" and a.get("nothing_ran") is True and a.get("rolled_back") is True
+          and a.get("deleted_total") == 1 and a.get("by_category") == [{"category": "Doors", "count": 1}]
+          and [d["elementId"] for d in a.get("deleted", [])] == [1003] and model() == state, a)
+    r, p = call("delete_elements", {"element_ids": [1002], "dry_run": True})
+    check("its preview lists the door too", sorted(x["elementId"] for x in p.get("changes", [])) == [1002, 1003] and model() == state, p)
+    r, a = call("delete_elements", {"element_ids": [1002], "preview_token": p["preview_token"], "allow_delete": True})
+    check("a token applies what its preview showed, door included (allow_delete does not change the hash)",
+          a.get("applied_preview") is True and "1002" not in model()["elements"] and "1003" not in model()["elements"], a)
+    c.close()
     c.close()
 
 

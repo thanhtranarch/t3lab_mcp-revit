@@ -27,14 +27,20 @@ namespace T3LabRevit.Core
                 "In scope: doc, uidoc, uiapp, app, DB and UI (the Autodesk.Revit namespaces, and from Autodesk.Revit.DB import *), " +
                 "revit_version, eid(n) -> ElementId, eid_value(id) -> int, mm(feet) and ft(mm) unit helpers. Revit works in feet " +
                 "internally. Return data by assigning result = ... (dicts, lists, numbers, strings; ElementId becomes an int, XYZ " +
-                "becomes [x, y, z] mm) or output.append(...); print() is captured too. transaction=true (default): the code already " +
-                "runs inside ONE transaction (one Undo step) and must NOT start its own; transaction=false: no transaction is open " +
-                "(read only, or manage your own Transaction). Never open dialogs or windows. Errors return the Python traceback and " +
-                "roll everything back.",
+                "becomes [x, y, z] mm) or output.append(...); print() is captured too. transaction=true (default): the code runs " +
+                "inside ONE transaction (one Undo step) that the add-in opens; transaction=false: no transaction is open, for reading " +
+                "only. The code never opens its own Transaction, SubTransaction or TransactionGroup, never reaches the network " +
+                "(socket, urllib, http, requests, System.Net) and never uses exec, eval, compile, __import__ or importlib: such code " +
+                "is refused before it runs (script_refused, with the line). Code that deletes elements says risk=destructive. " +
+                "dry_run=true runs the code, lists what it would change and rolls it all back; preview_token then applies exactly " +
+                "that. Code that writes files, starts a process, saves, exports or synchronizes cannot be dry-run. Never open " +
+                "dialogs or windows. Errors return the Python traceback and roll everything back.",
                 ObjR("code", P("code", Str("Python 3 code")),
                     P("purpose", Str("What the code does, a few plain words (shown to the user)")),
-                    P("transaction", Bool("Run inside one transaction (default true)"))),
-                Run, needsDocument: false, tx: false, destructive: true, scope: ToolScope.Active);   // the engine is given the UI app
+                    P("transaction", Bool("Run inside one transaction (default true); false for reading only")),
+                    P("risk", Enum("What the code may do to the model: write (default) changes or creates elements; destructive also deletes elements", "write", "destructive"))),
+                Run, needsDocument: false, tx: false, destructive: true, scope: ToolScope.Active,   // the engine is given the UI app
+                preview: true);   // review before apply: the code opens the transaction (Run), Preview runs it inside its group
         }
 
         static string StdLib => Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(Entry.ContentsDir ?? "")) ?? "", "pylib");
@@ -124,6 +130,11 @@ namespace T3LabRevit.Core
         static object Run(ToolContext c, Args a)
         {
             string code = a.ReqStr("code");
+            string risk = a.Str(ScriptCheck.RiskArg) ?? "write";
+            if (risk != "write" && risk != ScriptCheck.Destructive) throw new ToolError("risk is write or destructive. Nothing was run.");
+            // the bridge call was checked before it was queued (Rpc.ScriptRefused); checked again for any other way in
+            ScriptFinding refused = ScriptCheck.Blocking(code, risk, false);
+            if (refused != null) throw new ToolError(ScriptCheck.Message(refused));
             MethodInfo run = Runner();
             Func<object> exec = () =>
             {
@@ -146,6 +157,7 @@ namespace T3LabRevit.Core
             var result = raw as Dictionary<string, object> ?? new Dictionary<string, object> { ["result"] = raw };
             result["engine"] = _version;
             result["transaction"] = tx;
+            result["risk"] = risk;
             return result;
         }
     }

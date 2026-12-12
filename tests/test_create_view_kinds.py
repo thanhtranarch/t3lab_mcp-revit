@@ -70,7 +70,8 @@ def main():
         src = f.read()
     # every argument the schema offers is read by the handler (a.Str("x"), a.Has("x"), ...)
     read = set(re.findall(r'\ba\.(?:Str|ReqStr|Has|Int|Num|Mm|Bool|Pts|Strs|List|Obj|IdOrNull)\("([a-z_]+)"', src))
-    missing = sorted(n for n in props if n != "revit_document" and n not in read)
+    # revit_document and allow_delete are taken out by Rpc.Execute before the handler runs (the pin, the delete guard)
+    missing = sorted(n for n in props if n not in ("revit_document", "allow_delete") and n not in read)
     check("every create_view argument is read by the handler", not missing, missing)
 
     for api in ("ViewSection.CreateSection(", "ViewSection.CreateCallout(", "ElevationMarker.CreateElevationMarker(",

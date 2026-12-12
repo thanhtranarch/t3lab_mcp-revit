@@ -22,13 +22,20 @@ namespace T3LabRevit.Core
             string method = Convert.ToString(request["method"]);
             request.TryGetValue("params", out object rawParams);
             var p = new Args(rawParams);
+            // wire protocol 1 (Auth.cs): without the token only a short health answers, and nothing else runs
+            request.TryGetValue("auth", out object auth);
+            bool authorized = Auth.Check(auth);
+            if (!authorized && method != "health")
+                return Error(id, Auth.UnauthorizedCode,
+                    "Missing or wrong auth token: send the token from %APPDATA%\\T3LabRevit\\auth_token as \"auth\". Nothing was run.",
+                    "unauthorized");
 
             try
             {
                 object result;
                 switch (method)
                 {
-                    case "health": result = Health(); break;
+                    case "health": result = authorized ? Health() : ShortHealth(); break;
                     case "tools/list": result = Registry.ListJson(); break;
                     case "tools/call":
                         result = CallTool(p.ReqStr("name"), new Args(p.Raw("arguments")), AgentCursors.ClientKey(p.Raw("client")),
@@ -45,12 +52,24 @@ namespace T3LabRevit.Core
             }
         }
 
-        static string Error(object id, int code, string message) =>
-            Json.Write(new Dictionary<string, object>
-            {
-                ["id"] = id,
-                ["error"] = new Dictionary<string, object> { ["code"] = code, ["message"] = message },
-            });
+        static string Error(object id, int code, string message, string errorCode = null)
+        {
+            var error = new Dictionary<string, object> { ["code"] = code, ["message"] = message };
+            if (errorCode != null) error["error_code"] = errorCode;
+            return Json.Write(new Dictionary<string, object> { ["id"] = id, ["error"] = error });
+        }
+
+        /// <summary>Health for a caller without the token: enough to find this Revit and learn that it wants one, nothing about the model.</summary>
+        static object ShortHealth() => new Dictionary<string, object>
+        {
+            ["app"] = "T3LabRevit",
+            ["version"] = Entry.Version,
+            ["pid"] = Process.GetCurrentProcess().Id,
+            ["port"] = Entry.Port,
+            ["protocol"] = Auth.Protocol,
+            ["auth_required"] = true,
+            ["authorized"] = false,
+        };
 
         /// <summary>Answered on the socket thread (never waits for Revit), so the bridge can probe a busy Revit.</summary>
         static object Health() => new Dictionary<string, object>
@@ -59,12 +78,16 @@ namespace T3LabRevit.Core
             ["version"] = Entry.Version,
             ["pid"] = Process.GetCurrentProcess().Id,
             ["port"] = Entry.Port,
+            ["protocol"] = Auth.Protocol,
+            ["auth_required"] = true,
+            ["authorized"] = true,
             ["revit"] = Entry.RevitVersion,
             ["active_document"] = Entry.ActiveDocument,
             ["calls"] = Interlocked.Read(ref Entry.CallCount),
             ["queue"] = QueueStatus(),
             // optional features: "dry_run" = review before apply on the tools listed here (docs/review-before-apply.md)
-            ["capabilities"] = new List<object> { Preview.Capability },
+            // "delete_guard" = a write never deletes what it does not name without allow_delete (docs/delete-guard.md)
+            ["capabilities"] = new List<object> { Preview.Capability, "delete_guard", Preview.VerifyCapability },
             ["preview"] = new Dictionary<string, object>
             {
                 ["token_ttl_s"] = (int)Preview.Tokens.Ttl.TotalSeconds,
@@ -89,7 +112,7 @@ namespace T3LabRevit.Core
         {
             ToolDef def = Registry.Get(name);
             if (def == null) return ErrorResult($"Unknown tool '{name}'. Call tools/list (or get_revit_context) to see the tools.");
-            object unsupported = PreviewUnsupported(def, args);
+            object unsupported = PreviewUnsupported(def, args) ?? ScriptRefused(def, args);
             if (unsupported != null) return unsupported;
             Interlocked.Increment(ref Entry.CallCount);
             var sw = Stopwatch.StartNew();
@@ -171,6 +194,17 @@ namespace T3LabRevit.Core
                 return Coded("stale_preview", sp.Message, true,
                     "Call the tool again with dry_run=true, show the new changes, then apply with the new preview_token.", 0,
                     new Dictionary<string, object> { ["reason"] = PreviewTokens.Reason(sp.Why) });
+            }
+            catch (DeleteNeedsConsentException dn)
+            {
+                outcome = "delete needs consent: " + dn.Items.Count;
+                error = dn.Message;
+                var details = DeleteConsent.Details(dn.Items);
+                details["rolled_back"] = true;
+                return Coded(DeleteConsent.RefusalCode, dn.Message, true,
+                    "Nothing was changed. Show the user what would be deleted (deleted_total, by_category). Only if they agree, call " +
+                    "again with the same arguments and allow_delete=true; otherwise change the call so it deletes only what it names.",
+                    0, details);
             }
             catch (ToolError te) when (refused)
             {
@@ -255,6 +289,24 @@ namespace T3LabRevit.Core
                 false, "Call it without dry_run / preview_token after the user agreed to the change.");
         }
 
+        /// <summary>
+        /// send_code_to_revit: the static check (ScriptCheck.cs) before the call is queued, so refused code never reaches
+        /// Revit. script_refused for code that opens its own transaction, reaches the network, builds code at run time or
+        /// deletes without risk=destructive; dry_run_unsupported for a dry run of code with side effects a roll back cannot undo.
+        /// </summary>
+        static object ScriptRefused(ToolDef def, Args args)
+        {
+            if (def.Name != "send_code_to_revit") return null;
+            string code = args.Str("code"), risk = args.Str(ScriptCheck.RiskArg);
+            bool dry;
+            try { dry = args.Bool(Registry.DryRunArg, false); }
+            catch (ToolError) { dry = true; }
+            ScriptFinding f = ScriptCheck.Blocking(code, risk, dry);
+            if (f == null) return null;
+            var extra = new Dictionary<string, object> { ["reason"] = f.Code, ["line"] = f.Line };
+            return Coded(f.DryRunOnly ? "dry_run_unsupported" : ScriptCheck.ScriptRefusedCode, ScriptCheck.Message(f), false, ScriptCheck.Hint(f), 0, extra);
+        }
+
         /// <summary>A refusal an agent can act on: {error_code, message, retryable, nothing_ran, hint}.</summary>
         static object Coded(string code, string message, bool retryable, string hint, int retryAfterS = 0, Dictionary<string, object> extra = null)
         {
@@ -293,6 +345,14 @@ namespace T3LabRevit.Core
             string token = def.Preview ? args.Take(Registry.PreviewTokenArg) : null;
             if (def.Preview) args.Take(Registry.DryRunArg);
             if (dryRun) token = null;
+            // the delete guard's switch (DeleteGuard.cs): taken out here, the tool never sees it
+            bool allowDelete = false;
+            if (def.Kind == ToolKind.Write)
+            {
+                try { allowDelete = args.Bool(DeleteConsent.AllowArg, false); }
+                catch (ToolError) { allowDelete = false; }
+                args.Take(DeleteConsent.AllowArg);
+            }
             AgentCursors.SetDocument(step, doc?.Title, uidoc != null, uidoc == null && doc != null && Documents.IsBackground(doc));
             // after the pin: "before" boxes come from the model the call works in; a dry run leaves nothing to show
             AgentCursors.StartCapture(step, def, doc, !dryRun);
@@ -301,12 +361,26 @@ namespace T3LabRevit.Core
 
             var ctx = new ToolContext { App = app, UiDoc = uidoc, Doc = doc };
             object result;
-            if (def.Kind == ToolKind.Write && def.Tx && doc != null)
+            // a dry run or an apply by token needs a model to roll back in (send_code_to_revit runs without one otherwise)
+            if ((dryRun || token != null) && doc == null)
+                throw new ToolError("No model is open in Revit, so there is nothing to preview or apply in. Nothing was run.");
+            string undoName = def.Tx ? def.Title : args.Str("purpose") ?? def.Title;
+            if (def.Kind == ToolKind.Write && doc != null && (def.Tx || dryRun || token != null))
             {
                 if (doc.IsReadOnly) throw new ToolError($"'{doc.Title}' is read-only in Revit; nothing was changed.");
                 if (dryRun) result = Preview.DryRun(ctx, def, args, ArgsHash.Of(args.ToDictionary()));
-                else if (token != null) result = Preview.Apply(ctx, def, args, token, ArgsHash.Of(args.ToDictionary()));
-                else result = InTransaction(ctx, def.Title, () => def.Handler(ctx, args));
+                else if (token != null)
+                {
+                    string hash = ArgsHash.Of(args.ToDictionary());
+                    result = DeleteGuard.Run(ctx, def, undoName, allowDelete, false, () => Preview.Apply(ctx, def, args, token, hash));
+                }
+                // after every write: what changed, and whether it landed (Preview.Record)
+                else result = DeleteGuard.Run(ctx, def, def.Title, allowDelete, true, () => Preview.Record(ctx, def, args, false));
+            }
+            else if (def.Kind == ToolKind.Write && doc != null && !doc.IsReadOnly)
+            {
+                // a write with its own transactions (send_code_to_revit): guarded as a whole; its code never runs twice
+                result = DeleteGuard.Run(ctx, def, args.Str("purpose") ?? def.Title, allowDelete, false, () => Preview.Record(ctx, def, args, true));
             }
             else
             {

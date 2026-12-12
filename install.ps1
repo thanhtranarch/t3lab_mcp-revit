@@ -379,6 +379,8 @@ Step "Bridge"
 New-Item -ItemType Directory -Force $Data | Out-Null
 Copy-Item (Join-Path $pkg "bridge\bridge.py") (Join-Path $Data "bridge.py") -Force
 Copy-Item (Join-Path $pkg "bridge\tools_snapshot.json") (Join-Path $Data "tools_snapshot.json") -Force
+$hostJson = Join-Path $pkg "bridge\t3lab-host.json"   # host descriptor: T3Lab Harness reads it next to bridge.py
+if (Test-Path $hostJson) { Copy-Item $hostJson (Join-Path $Data "t3lab-host.json") -Force }
 $bar = Join-Path $pkg "bridge\t3lab_agent_bar.py"   # T3Lab Agent Bar: bridge.py bar
 if (Test-Path $bar) { Copy-Item $bar (Join-Path $Data "t3lab_agent_bar.py") -Force }
 $settings = Join-Path $pkg "bridge\t3lab_mcp_settings.py"   # MCP Settings: bridge.py settings, ribbon Settings

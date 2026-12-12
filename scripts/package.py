@@ -7,7 +7,7 @@ Zip layout (one folder, so "Extract all" + Install.cmd just works):
     T3LabRevitMCP/addin/<2022..2027>/T3LabRevit.Loader.dll, T3LabRevit.Core.dll (+ .pdb)
     T3LabRevitMCP/addin/<year>/scripting/   IronPython 3.4 engine for send_code_to_revit
     T3LabRevitMCP/pylib/                    Python standard library for it (IronPython.StdLib, trimmed)
-    T3LabRevitMCP/bridge/bridge.py, tools_snapshot.json
+    T3LabRevitMCP/bridge/bridge.py, tools_snapshot.json, t3lab-host.json (host descriptor, read by T3Lab Harness)
     T3LabRevitMCP/scripts/register_mcp.py
     T3LabRevitMCP/manifest.json   {"name", "version", "years": {...}, "server"}
 
@@ -72,6 +72,7 @@ def entries(configuration="Release"):
             path = os.path.join(dirpath, name)
             out.append((path, TOP + "/pylib/" + os.path.relpath(path, stdlib).replace(os.sep, "/")))
     for src, arc in (("bridge/t3lab_revit_bridge.py", "bridge/bridge.py"), ("bridge/tools_snapshot.json", "bridge/tools_snapshot.json"),
+                     ("bridge/t3lab-host.json", "bridge/t3lab-host.json"),
                      ("bridge/t3lab_agent_bar.py", "bridge/t3lab_agent_bar.py"),
                      ("bridge/t3lab_mcp_settings.py", "bridge/t3lab_mcp_settings.py"),
                      ("scripts/register_mcp.py", "scripts/register_mcp.py"), ("install.ps1", "install.ps1"),

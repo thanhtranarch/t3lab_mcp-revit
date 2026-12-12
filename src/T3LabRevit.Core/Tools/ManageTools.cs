@@ -339,6 +339,7 @@ namespace T3LabRevit.Core
                     foreach (Element e in Rv.GetMany(doc, a.Ids("element_ids")))
                     {
                         if (!(e is Group g)) throw new ToolError($"{Id.V(e.Id)} is not a group.");
+                        c.AskedDeletes.Add(Id.V(g.Id));   // ungrouping removes the group instance, as asked
                         freed.AddRange(g.UngroupMembers());
                     }
                     return new Dictionary<string, object> { ["members"] = freed.Count, ["element_ids"] = Rv.IdList(freed) };
@@ -418,6 +419,7 @@ namespace T3LabRevit.Core
                     return new Dictionary<string, object> { ["material"] = m.Name };
                 case "delete":
                     m = MaterialOf(doc, name);
+                    c.AskedDeletes.Add(Id.V(m.Id));
                     doc.Delete(m.Id);
                     return new Dictionary<string, object> { ["deleted"] = name };
             }
