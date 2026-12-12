@@ -279,7 +279,7 @@ namespace T3LabRevit.Core
                 DockPanel.SetDock(_close, Dock.Right);
                 header.Children.Add(_close);
                 var title = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                title.Children.Add(new Ellipse { Width = 8, Height = 8, Fill = B(AgentCursors.C(T3Style.Light.Accent)), Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
+                title.Children.Add(new Ellipse { Width = 8, Height = 8, Fill = B(AgentCursors.C(T3Style.Signal)), Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
                 _title = new TextBlock { Text = T3Style.Title, FontWeight = FontWeights.SemiBold };
                 title.Children.Add(_title);
                 header.Children.Add(title);

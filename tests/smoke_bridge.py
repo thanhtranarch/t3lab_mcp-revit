@@ -166,7 +166,7 @@ def main():
 
         # 4. the command line: same tools, typed flags, the document pin, exit codes
         def cli(*args):
-            r = subprocess.run([sys.executable, "-I", BRIDGE] + list(args), capture_output=True, text=True, env=env, timeout=60)
+            r = subprocess.run([sys.executable, "-I", BRIDGE] + list(args), capture_output=True, text=True, encoding="utf-8", env=env, timeout=60)   # the bridge writes UTF-8; Windows would decode with the code page
             return r.returncode, r.stdout
 
         code, out = cli("tools", "values")
