@@ -372,13 +372,30 @@ foreach ($y in $targets) {
             $restartRevit = $true
         }
     }
+    # old loaders moved aside by an earlier update (below): gone once Revit let go of them
+    Get-ChildItem $dst -File -Filter "*.t3lab-old*" -ErrorAction SilentlyContinue |
+        ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }
     foreach ($f in Get-ChildItem $src -File) {
         $to = Join-Path $dst $f.Name
         if ((Test-Path $to) -and ((Get-FileHash $to).Hash -eq (Get-FileHash $f.FullName).Hash)) { continue }
         try { Copy-Item $f.FullName $to -Force }
         catch {
-            # only the loader is locked by a running Revit (the core is loaded from bytes)
-            Warn "Revit ${y}: $($f.Name) is in use; close Revit and run this again to update it."
+            # only the loader (with the ribbon icons) is locked by a running Revit (the core is loaded from bytes).
+            # Windows cannot overwrite a loaded DLL but can rename it: move it aside, copy the new one, and the next
+            # start of Revit loads it (else Update says "latest" and the old loader stays for good).
+            $n = 1
+            while (Test-Path "$to.t3lab-old$n") { $n++ }
+            $aside = "$to.t3lab-old$n"
+            $moved = $false
+            try {
+                Rename-Item -LiteralPath $to -NewName (Split-Path $aside -Leaf)
+                Copy-Item $f.FullName $to -Force
+                $moved = $true
+            } catch {
+                if ((Test-Path $aside) -and -not (Test-Path $to)) { Rename-Item -LiteralPath $aside -NewName $f.Name -ErrorAction SilentlyContinue }
+            }
+            if ($moved) { Ok "Revit ${y}: $($f.Name) replaced (the old one was in use); restart Revit to load it." }
+            else { Warn "Revit ${y}: $($f.Name) is in use; close Revit and run this again to update it." }
             $restartRevit = $true
         }
     }
