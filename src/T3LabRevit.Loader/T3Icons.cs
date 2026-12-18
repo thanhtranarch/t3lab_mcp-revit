@@ -5,11 +5,12 @@ using System.Windows.Media.Imaging;
 namespace T3LabRevit.Loader
 {
     /// <summary>
-    /// The ribbon icons of T3Lab Revit MCP and T3Lab CAD MCP (same file in both repos, other namespace): option E of the
-    /// owner's 2026-12-18 choice (ink + cyan frosted glass, T3 Lattice data-1), PNGs embedded from Icons\ as
-    /// "T3Icons.mcp-&lt;name&gt;-&lt;size&gt;-&lt;light|night&gt;.png". Names: settings (MCP Connection), cursors (Agent Cursors),
-    /// reload (Update). 32 px for the large button, 16 px (the simplified glass, no blur) for the small one; night on a dark
-    /// ribbon. Sources: mcp-addin-icons/v3/png/E of the design work.
+    /// The ribbon icons of T3Lab Revit MCP and T3Lab CAD MCP (same file in both repos, other namespace): the owner's
+    /// 2026-12-18 choice: ink + the T3Lab orange gradient (amber to deep orange). Agent Cursors = dart + AI sparkle,
+    /// Update = ring + up arrow, MCP Connection = two blocks and a node wired through a hollow hub, one orange node plugging
+    /// in. PNGs embedded from Icons\ as "T3Icons.mcp-&lt;name&gt;-&lt;size&gt;-&lt;light|night&gt;.png". Names: settings
+    /// (MCP Connection), cursors (Agent Cursors), reload (Update). 32 px for the large button, 16 px (drawn on whole pixels)
+    /// for the small one; night on a dark ribbon. Sources: mcp-addin-icons/v4 (export_final.py) of the design work.
     /// </summary>
     internal static class T3Icons
     {

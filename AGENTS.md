@@ -33,7 +33,7 @@ Rules:
 - The bridge is also a command line (`bridge.py help`: status, tools, help, call, cursors, bar, reload, connect, settings, update, verify); every
   ribbon action has one. A new action gets a CLI command and, unless it is the user's (Agent Cursors off / Resume, MCP Connection, Update), an MCP tool.
 - Ribbon: three large buttons, in this order: Agent Cursors, MCP Connection, Update (owner, 2026-12-18). Icons are PNGs
-  embedded from `src/T3LabRevit.Loader/Icons` (option E, light / night). Update = `bridge/t3lab_update.py` (shared by all five
+  embedded from `src/T3LabRevit.Loader/Icons` (ink + orange gradient, light / night). Update = `bridge/t3lab_update.py` (shared by all five
   repos, with `tests/test_update.py`): asks before it downloads or installs, else reloads the server.
 - Error results an agent acts on are JSON `{error_code, message, retryable, nothing_ran, hint}` (add-in: `revit_busy`,
   `paused_by_user`, `needs_active_document`, `stale_preview` (with `reason`), `dry_run_unsupported`; bridge: `tier_denied`,

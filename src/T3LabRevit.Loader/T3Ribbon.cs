@@ -6,7 +6,7 @@ namespace T3LabRevit.Loader
 {
     /// <summary>
     /// Panel "T3Lab MCP" on Revit's own Add-Ins tab (owner's request, 2026-11-27: no tab of our own). Three large buttons, in the
-    /// owner's order (2026-12-18): [Agent Cursors] [MCP Connection] [Update]; icons option E (T3Icons). Same buttons, order,
+    /// owner's order (2026-12-18): [Agent Cursors] [MCP Connection] [Update]; orange icons (T3Icons). Same buttons, order,
     /// names, icons and tooltips as T3Lab CAD MCP's panel on AutoCAD's Add-ins tab. Start / Stop, Connect AI, Status and Reload
     /// are gone from the ribbon: the server starts with Revit, Connect and Status live in MCP Connection, Reload is Update.
     /// </summary>
