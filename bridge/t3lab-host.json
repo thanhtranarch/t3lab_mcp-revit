@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "revit",
   "app": "Revit",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "transport": "wire",
   "wire": {
     "protocol": 1,
