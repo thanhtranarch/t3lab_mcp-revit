@@ -1,5 +1,7 @@
 # Install T3Lab Revit MCP — instructions for an AI agent
 
+**This repository moved. Follow [INSTALL_FOR_AI.md of t3lab_mcp](https://github.com/thanhtranarch/t3lab_mcp/blob/main/INSTALL_FOR_AI.md) instead.**
+
 You were given this repository (https://github.com/thanhtranarch/t3lab_revitmcp) and asked to connect the user's
 Revit to an AI app. Follow these steps exactly. Tell the user in plain words what you do; never invent results.
 
