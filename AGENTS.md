@@ -1,5 +1,8 @@
 # AGENTS.md — T3Lab Revit MCP
 
+**This repository moved to [t3lab_mcp](https://github.com/thanhtranarch/t3lab_mcp) (`hosts/revit`): change the code there, not here.** Only the last release
+(`.github/workflows/last-release.yml`) is kept here, for copies up to 1.2.4 that still ask this repository for updates.
+
 **Asked to install / connect Revit for the user?** Follow [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md). Do not build from source
 for that: the installer downloads the released add-in.
 
